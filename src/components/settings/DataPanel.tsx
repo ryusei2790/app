@@ -36,6 +36,8 @@ const TABLE_LABELS: Record<string, string> = {
   receipts: "レシート",
   budget_frames: "費目",
   budget_rules: "対応表",
+  closing_reports: "決算のまとめ",
+  monthly_goals: "月の目標",
 };
 const countsText = (counts: Record<string, number>) =>
   Object.entries(TABLE_LABELS)
@@ -290,7 +292,7 @@ export function DataPanel() {
       <section className="rounded-xl border border-red-200 bg-white p-4 space-y-3">
         <h3 className="text-sm font-semibold text-red-700">全削除</h3>
         <p className="text-xs text-gray-600">
-          取引・定期・口座・自分のカテゴリー・取り込み履歴・レシート・費目を<strong>全部</strong>消します。
+          取引・定期・口座・自分のカテゴリー・取り込み履歴・レシート・費目・決算のまとめ・月の目標を<strong>全部</strong>消します。
           <strong>元に戻せません。</strong>ログインはそのままできます。消す前に必ずバックアップを保存します。
         </p>
 

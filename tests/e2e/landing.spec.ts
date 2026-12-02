@@ -44,8 +44,8 @@ test("LP2 社長以外は事前登録の画面も CSV も見られない", async
   expect((await page.request.get("/api/v1/admin/waitlist")).status()).toBe(403);
 });
 
-test("LP3 ログイン済みで / を開くと今までどおりカレンダー", async ({ page }) => {
+test("LP3 ログイン済みで / を開くと着地ページではなくホーム（/start。mywork#1150 でカレンダーから変更）", async ({ page }) => {
   await login(page, await createUser("lp-in"));
   await page.goto("/");
-  await expect(page).toHaveURL(/\/calendar/);
+  await expect(page).toHaveURL(/\/start$/);
 });

@@ -3,9 +3,11 @@
  * @description 完全形式 JSON（バックアップの本体）の書き出しと復元（mywork#425 第2弾、設計書 4-11、テスト X2・X3）。
  *
  * 中身: 本人の 口座・カテゴリー（自分の分）・定期（条件込み）・取り込み履歴・取引（種類・行の目印・作り方・消した行も込み）・
- *       レシート・費目・対応表。共通カテゴリー（user_id が NULL）は「id・名前・種別」だけを入れる
+ *       レシート・費目・対応表・決算のまとめ（closing_reports）・月の目標（monthly_goals）。
+ *       共通カテゴリー（user_id が NULL）は「id・名前・種別」だけを入れる
  *       （共通カテゴリーの id は DB ごとに違うので、復元のときに名前と種別で今の DB の id に付け直す）。
- *       「設定」の表は今は無い（何か増えたらここに足し、FULL_VERSION を上げる）。auth のユーザー・profiles・レシートの読み取り回数は入れない。
+ *       決算のまとめと目標は 2026-12-02 に足した（mywork#1240）。それより前のファイルには無いので空とみなす（default([])。版は上げない）。
+ *       決算日の設定（closing_settings）・auth のユーザー・profiles・レシートの読み取り回数は入れない。
  *
  * 復元: 空の帳簿にだけ入れる。id・作った日時を保つので、復元後に書き出すと同じ内容になる（X3）。
  *   - 空でなければ not_empty（API は 409）。先に全削除してもらう（重複を防ぐ）
@@ -134,6 +136,28 @@ const budgetRuleSchema = z.object({
   created_at: instant,
 });
 
+// 2026-12-02 追加（mywork#1240）。決算のまとめは1か月1行（作り直すと上書き）。中身は AI が書いた Markdown
+const month = z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/, "月の形が違います");
+const closingReportSchema = z.object({
+  id: uuid,
+  month,
+  markdown: z.string().min(1).max(20_000),
+  model: z.string().max(200).nullable(),
+  input_tokens: z.number().int().min(0).nullable(),
+  output_tokens: z.number().int().min(0).nullable(),
+  generations: z.number().int().min(1),
+  created_at: instant,
+  updated_at: instant,
+});
+// 月の目標（月の支出の上限）。id は無く「本人×月」で1行
+const monthlyGoalSchema = z.object({
+  month,
+  expense_goal: z.number().int().min(1).max(99_999_999),
+  from_month: month.nullable(),
+  created_at: instant,
+  updated_at: instant,
+});
+
 const dataSchema = z.object({
   accounts: z.array(accountSchema),
   categories: z.array(categorySchema),
@@ -144,6 +168,9 @@ const dataSchema = z.object({
   receipts: z.array(receiptSchema),
   budget_frames: z.array(budgetFrameSchema),
   budget_rules: z.array(budgetRuleSchema),
+  // 2026-12-02 より前の書き出しには無い。空とみなして今までのファイルもそのまま復元できるようにする
+  closing_reports: z.array(closingReportSchema).default([]),
+  monthly_goals: z.array(monthlyGoalSchema).default([]),
 });
 
 const backupSchema = z.object({
@@ -164,7 +191,7 @@ export type BackupCounts = Record<Exclude<keyof BackupData, "common_categories">
 export function emptyBackupData(): BackupData {
   return {
     accounts: [], categories: [], common_categories: [], fixed_costs: [], csv_imports: [],
-    transactions: [], receipts: [], budget_frames: [], budget_rules: [],
+    transactions: [], receipts: [], budget_frames: [], budget_rules: [], closing_reports: [], monthly_goals: [],
   };
 }
 
@@ -178,6 +205,8 @@ export function countBackup(data: BackupData): BackupCounts {
     receipts: data.receipts.length,
     budget_frames: data.budget_frames.length,
     budget_rules: data.budget_rules.length,
+    closing_reports: data.closing_reports.length,
+    monthly_goals: data.monthly_goals.length,
   };
 }
 
@@ -217,7 +246,7 @@ function stableSort<T extends { id: string }>(rows: T[], at: (r: T) => string): 
 
 /** 本人の全表を読んで完全形式にする。withUserDb の中で呼ぶ（RLS が効く。userId でも絞る） */
 export async function buildBackup(db: UserDb, userId: string, now: Date = new Date()): Promise<FullBackup> {
-  const [accounts, categories, common, fixedCosts, imports, txs, receipts, frames, rules] = await Promise.all([
+  const [accounts, categories, common, fixedCosts, imports, txs, receipts, frames, rules, reports, goals] = await Promise.all([
     db.account.findMany({ where: { userId }, orderBy: ORDER }),
     db.category.findMany({ where: { userId }, orderBy: ORDER }),
     db.category.findMany({ where: { userId: null }, select: { id: true, name: true, type: true }, orderBy: ORDER }),
@@ -227,6 +256,8 @@ export async function buildBackup(db: UserDb, userId: string, now: Date = new Da
     db.receipt.findMany({ where: { userId }, orderBy: ORDER }),
     db.budgetFrame.findMany({ where: { userId }, orderBy: ORDER }),
     db.budgetRule.findMany({ where: { userId }, orderBy: ORDER }),
+    db.closingReport.findMany({ where: { userId }, orderBy: [{ month: "asc" }] }),
+    db.monthlyGoal.findMany({ where: { userId }, orderBy: [{ month: "asc" }] }),
   ]);
 
   const data: BackupData = {
@@ -302,6 +333,21 @@ export async function buildBackup(db: UserDb, userId: string, now: Date = new Da
     budget_rules: rules.map((r) => ({
       id: r.id, category_id: r.categoryId, memo_keyword: r.memoKeyword, frame_id: r.frameId, priority: r.priority, created_at: iso(r.createdAt),
     })),
+    // 決算と目標は月が一意（本人×月）なので、月の順に並べれば復元の前後で並びが変わらない（stableSort は要らない）
+    closing_reports: reports.map((r) => ({
+      id: r.id,
+      month: r.month,
+      markdown: r.markdown,
+      model: r.model,
+      input_tokens: r.inputTokens,
+      output_tokens: r.outputTokens,
+      generations: r.generations,
+      created_at: iso(r.createdAt),
+      updated_at: iso(r.updatedAt),
+    })),
+    monthly_goals: goals.map((g) => ({
+      month: g.month, expense_goal: g.expenseGoal, from_month: g.fromMonth, created_at: iso(g.createdAt), updated_at: iso(g.updatedAt),
+    })),
   };
 
   // 並びを日時（ミリ秒）→ id に固定する（stableSort の説明）
@@ -333,7 +379,7 @@ export class RestoreError extends Error {
   }
 }
 
-/** 帳簿が空か（費目・対応表は自動で作られるので数えない。ファイル冒頭の説明） */
+/** 帳簿が空か（費目・対応表は自動で作られるので数えない。ファイル冒頭の説明）。決算のまとめ・目標が残っていても空ではない */
 export async function isLedgerEmpty(db: UserDb, userId: string): Promise<boolean> {
   const counts = await Promise.all([
     db.account.count({ where: { userId } }),
@@ -342,6 +388,8 @@ export async function isLedgerEmpty(db: UserDb, userId: string): Promise<boolean
     db.fixedCost.count({ where: { userId } }),
     db.csvImport.count({ where: { userId } }),
     db.receipt.count({ where: { userId } }),
+    db.closingReport.count({ where: { userId } }),
+    db.monthlyGoal.count({ where: { userId } }),
   ]);
   return counts.every((n) => n === 0);
 }
@@ -404,6 +452,7 @@ function isUniqueViolation(e: unknown): boolean {
 /**
  * 完全形式を空の帳簿に入れる。withUserDb の中で呼ぶ（RLS の WITH CHECK も効く）。
  * 参照の向きに合わせて 口座 → カテゴリー → 定期 → 取り込み履歴 → 取引 → レシート → 費目 → 対応表 の順に入れる。
+ * 決算のまとめ・目標は他の表を参照しないので最後に入れる。
  */
 export async function restoreBackup(db: UserDb, userId: string, backup: FullBackup): Promise<BackupCounts> {
   // 1. 空の帳簿だけ
@@ -513,6 +562,30 @@ export async function restoreBackup(db: UserDb, userId: string, backup: FullBack
     await db.budgetRule.createMany({
       data: d.budget_rules.map((r) => ({
         id: r.id, userId, categoryId: cat(r.category_id), memoKeyword: r.memo_keyword, frameId: r.frame_id, priority: r.priority, createdAt: new Date(r.created_at),
+      })),
+    });
+    await db.closingReport.createMany({
+      data: d.closing_reports.map((r) => ({
+        id: r.id,
+        userId,
+        month: r.month,
+        markdown: r.markdown,
+        model: r.model,
+        inputTokens: r.input_tokens,
+        outputTokens: r.output_tokens,
+        generations: r.generations,
+        createdAt: new Date(r.created_at),
+        updatedAt: new Date(r.updated_at),
+      })),
+    });
+    await db.monthlyGoal.createMany({
+      data: d.monthly_goals.map((g) => ({
+        userId,
+        month: g.month,
+        expenseGoal: g.expense_goal,
+        fromMonth: g.from_month,
+        createdAt: new Date(g.created_at),
+        updatedAt: new Date(g.updated_at),
       })),
     });
   } catch (e) {

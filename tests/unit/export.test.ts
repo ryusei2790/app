@@ -109,6 +109,40 @@ describe("完全形式 JSON の検査（parseBackup）", () => {
     expect(parseBackup([])).toMatchObject({ ok: false });
   });
 
+  it("決算のまとめ・目標の欄が無い前の形（2026-12-02 より前）も ok で、空として数える（mywork#1240）", () => {
+    const old = valid() as { data: Record<string, unknown> };
+    delete old.data.closing_reports;
+    delete old.data.monthly_goals;
+    const r = parseBackup(old);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.backup.data.closing_reports).toEqual([]);
+      expect(r.backup.counts).toMatchObject({ closing_reports: 0, monthly_goals: 0 });
+    }
+  });
+
+  it("決算のまとめ・目標の月・目標額・本文が不正なら拒む", () => {
+    const b = valid();
+    const report = {
+      id: "33333333-3333-4333-8333-333333333333",
+      month: "2026-11",
+      markdown: "## 11月",
+      model: null,
+      input_tokens: null,
+      output_tokens: null,
+      generations: 1,
+      created_at: "2026-12-01T00:00:00.000Z",
+      updated_at: "2026-12-01T00:00:00.000Z",
+    };
+    const goal = { month: "2026-12", expense_goal: 120000, from_month: "2026-11", created_at: "2026-12-01T00:00:00.000Z", updated_at: "2026-12-01T00:00:00.000Z" };
+    const withRows = (r: object, g: object) => parseBackup({ ...b, data: { ...b.data, closing_reports: [r], monthly_goals: [g] } });
+    expect(withRows(report, goal)).toMatchObject({ ok: true, backup: { counts: { closing_reports: 1, monthly_goals: 1 } } });
+    expect(withRows({ ...report, month: "2026-13" }, goal).ok).toBe(false);
+    expect(withRows({ ...report, markdown: "" }, goal).ok).toBe(false);
+    expect(withRows(report, { ...goal, expense_goal: 0 }).ok).toBe(false);
+    expect(withRows(report, { ...goal, from_month: "2026/11" }).ok).toBe(false);
+  });
+
   it("取引の金額・日付・種類が不正なら拒む", () => {
     const b = valid();
     const tx = {
