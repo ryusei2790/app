@@ -66,7 +66,7 @@ test("W10 書き出し → 全削除は完全形式を落とすまで押せな�
   expect(await closingCounts(user.email)).toEqual({ reports: 1, goals: 1 });
   await openDataTab(page);
   const shots = process.env.E2E_SHOT_DIR;
-  if (shots) await page.screenshot({ path: `${shots}/w10-1-data-tab.png`, fullPage: true });
+  if (shots) await page.screenshot({ path: `${shots}/w10-1-data-tab.png` });
 
   // 1. 家計簿アプリ形式 CSV が落ちる
   const [csvDl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /CSV（家計簿アプリ形式）/ }).click()]);
@@ -85,7 +85,10 @@ test("W10 書き出し → 全削除は完全形式を落とすまで押せな�
   const saved = JSON.parse(readFileSync(backupPath, "utf8"));
   expect(saved.counts).toMatchObject({ transactions: 1, closing_reports: 1, monthly_goals: 1 });
   await expect(page.getByText(/決算のまとめ 1件・月の目標 1件/).first()).toBeVisible();
-  if (shots) await page.screenshot({ path: `${shots}/w10-2-backup-saved.png`, fullPage: true });
+  if (shots) {
+    await page.getByText(/決算のまとめ 1件・月の目標 1件/).first().scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${shots}/w10-2-backup-saved.png` });
+  }
 
   // 3. 確認語が違えば押せない → 「削除」で押せる → 空になる
   await expect(confirmInput).toBeEnabled();
@@ -96,7 +99,10 @@ test("W10 書き出し → 全削除は完全形式を落とすまで押せな�
   await deleteButton.click();
   await expect(page.getByTestId("delete-all-result")).toContainText("削除しました");
   await expect(page.getByTestId("delete-all-result")).toContainText("決算のまとめ 1件・月の目標 1件");
-  if (shots) await page.screenshot({ path: `${shots}/w10-3-deleted.png`, fullPage: true });
+  if (shots) {
+    await page.getByTestId("delete-all-result").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${shots}/w10-3-deleted.png` });
+  }
   expect(await txCount(page)).toBe(0);
   expect(await closingCounts(user.email)).toEqual({ reports: 0, goals: 0 });
 
@@ -104,10 +110,16 @@ test("W10 書き出し → 全削除は完全形式を落とすまで押せな�
   await page.getByLabel("完全形式のファイルを選ぶ").setInputFiles(backupPath);
   await expect(page.getByTestId("restore-preview")).toContainText("取引 1件");
   await expect(page.getByTestId("restore-preview")).toContainText("決算のまとめ 1件・月の目標 1件");
-  if (shots) await page.screenshot({ path: `${shots}/w10-4-restore-preview.png`, fullPage: true });
+  if (shots) {
+    await page.getByTestId("restore-preview").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${shots}/w10-4-restore-preview.png` });
+  }
   await page.getByRole("button", { name: "復元する" }).click();
   await expect(page.getByTestId("restore-result")).toContainText("復元しました");
-  if (shots) await page.screenshot({ path: `${shots}/w10-5-restored.png`, fullPage: true });
+  if (shots) {
+    await page.getByTestId("restore-result").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${shots}/w10-5-restored.png` });
+  }
   expect(await txCount(page)).toBe(1);
   expect(await closingCounts(user.email)).toEqual({ reports: 1, goals: 1 });
 
