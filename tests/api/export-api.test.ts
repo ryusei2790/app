@@ -5,6 +5,7 @@
  *   X2 完全形式 JSON に本人の全表が入り、他人の行は入らない（GET /api/v1/export?format=full-json）
  *   X3 復元は空の帳簿だけ（POST /api/v1/restore）。復元後に完全形式を取ると同じ内容
  *   X4 全削除（POST /api/v1/account/delete-all）。確認語が無ければ 422。他人の行と auth のユーザーは残る
+ *   X2〜X4 は決算のまとめ（closing_reports）と月の目標（monthly_goals）も対象（mywork#1240、2026-12-02）
  *   X5 取り込みの取り消し（DELETE /api/v1/import/:id）。その取り込みの取引だけ消え、定期・カテゴリーは残る
  *   X6 未ログインは 401。ログに中身を出さない
  *   G1 スプシ用 JSON（GET /api/v1/export?format=sheet-json、mywork#591）。本人の取引と月次集計だけ
@@ -46,7 +47,7 @@ afterEach(() => {
 afterAll(async () => {
   const ids = users.map((u) => u.id);
   // 参照の向きの逆順に消す（テストの後片付け。管理者接続）
-  for (const t of ["receipts", "transactions", "budget_rules", "budget_frames", "fixed_costs", "csv_imports", "categories", "accounts"]) {
+  for (const t of ["receipts", "transactions", "budget_rules", "budget_frames", "fixed_costs", "csv_imports", "categories", "accounts", "closing_reports", "monthly_goals", "closing_settings"]) {
     await adminSql(`DELETE FROM ${t} WHERE user_id = ANY($1::uuid[])`, [ids]);
   }
   await prisma.$disconnect();
@@ -87,10 +88,21 @@ async function seedFull(userId: string, marker: string) {
   );
   const frame = await one("INSERT INTO budget_frames (user_id, name, monthly_limit, sort_order) VALUES ($1, '食費', 30000, 1) RETURNING id", [userId]);
   await adminSql("INSERT INTO budget_rules (user_id, category_id, frame_id, priority) VALUES ($1, $2, $3, 1)", [userId, common, frame]);
-  return { account, ownCat, common, fixed, imp, manual, frame };
+  // 決算のまとめ（2か月分）と月の目標（決算から決めた月・手で入れた月）
+  const report = await one(
+    `INSERT INTO closing_reports (user_id, month, markdown, model, input_tokens, output_tokens, generations)
+     VALUES ($1, '2026-08', $2, 'mock', 100, 200, 2) RETURNING id`,
+    [userId, `## ${marker} 8月の決算`]
+  );
+  await adminSql("INSERT INTO closing_reports (user_id, month, markdown) VALUES ($1, '2026-09', $2)", [userId, `## ${marker} 9月の決算`]);
+  await adminSql("INSERT INTO monthly_goals (user_id, month, expense_goal, from_month) VALUES ($1, '2026-09', 150000, '2026-08')", [userId]);
+  await adminSql("INSERT INTO monthly_goals (user_id, month, expense_goal) VALUES ($1, '2026-10', 140000)", [userId]);
+  return { account, ownCat, common, fixed, imp, manual, frame, report };
 }
 
-const TABLES = ["accounts", "categories", "fixed_costs", "csv_imports", "transactions", "receipts", "budget_frames", "budget_rules"] as const;
+const TABLES = [
+  "accounts", "categories", "fixed_costs", "csv_imports", "transactions", "receipts", "budget_frames", "budget_rules", "closing_reports", "monthly_goals",
+] as const;
 async function countAll(userId: string) {
   const out: Record<string, number> = {};
   for (const t of TABLES) {
@@ -219,6 +231,7 @@ describe("X2 完全形式 JSON", () => {
     expect(b).toMatchObject({ format: "kakebo-full", version: 1 });
     expect(b.counts).toEqual({
       accounts: 1, categories: 1, fixed_costs: 1, csv_imports: 1, transactions: 6, receipts: 1, budget_frames: 1, budget_rules: 1,
+      closing_reports: 2, monthly_goals: 2,
     });
     const txs = b.data.transactions as Array<Record<string, unknown>>;
     expect(txs.find((t) => t.note === "自分 返金")).toMatchObject({ kind: "refund", type: "income", amount: 300 });
@@ -227,6 +240,13 @@ describe("X2 完全形式 JSON", () => {
     expect(b.data.fixed_costs[0]).toMatchObject({ name: "家賃", match_note: "家賃", billing_day: 25, start_date: "2026-01-01" });
     expect(b.data.receipts[0]).toMatchObject({ merchant: "パン屋", items: [{ name: "パン", price: 1200 }] });
     expect(b.data.budget_rules[0]).toMatchObject({ frame_id: mine.frame, category_id: mine.common });
+    // 決算のまとめ・目標は月の順。作り直した回数・使ったモデルも入る
+    expect(b.data.closing_reports.map((r: { month: string }) => r.month)).toEqual(["2026-08", "2026-09"]);
+    expect(b.data.closing_reports[0]).toMatchObject({ id: mine.report, markdown: "## 自分 8月の決算", model: "mock", input_tokens: 100, output_tokens: 200, generations: 2 });
+    expect(b.data.monthly_goals).toEqual([
+      expect.objectContaining({ month: "2026-09", expense_goal: 150000, from_month: "2026-08" }),
+      expect.objectContaining({ month: "2026-10", expense_goal: 140000, from_month: null }),
+    ]);
     // 共通カテゴリーは「名前と種別」で持つ（別の DB に戻しても id を付け直せるように）
     expect(b.data.common_categories).toContainEqual({ id: mine.common, name: expect.any(String), type: "expense" });
     // 他人の行・他人の id は1つも入っていない
@@ -270,6 +290,35 @@ describe("X3 復元", () => {
     expect((await readJson(res)).data.restored).toEqual(original.counts);
     const again = await fullJson();
     expect(withoutStamp(again)).toEqual(withoutStamp(original));
+  });
+
+  it("決算のまとめ・目標だけが残っている帳簿も空ではない（409）", async () => {
+    const me = await newUser("x3-goal-left");
+    await seedFull(me.id, "自分");
+    as(me);
+    const backup = await fullJson();
+    await deleteAll({ confirm: "削除" });
+    await adminSql("INSERT INTO monthly_goals (user_id, month, expense_goal) VALUES ($1, '2026-11', 100000)", [me.id]);
+    expect((await restore(backup)).status).toBe(409);
+  });
+
+  it("決算・目標の欄が無い前の形（2026-12-02 より前）のバックアップも、版を変えずにそのまま復元できる", async () => {
+    const me = await newUser("x3-old-file");
+    await seedFull(me.id, "自分");
+    as(me);
+    const current = await fullJson();
+    const old = structuredClone(current);
+    delete old.data.closing_reports;
+    delete old.data.monthly_goals;
+    delete old.counts.closing_reports;
+    delete old.counts.monthly_goals;
+    await deleteAll({ confirm: "削除" });
+    const res = await restore(old);
+    expect(res.status).toBe(200);
+    expect((await readJson(res)).data.restored).toMatchObject({ transactions: 6, closing_reports: 0, monthly_goals: 0 });
+    const again = await fullJson();
+    expect(again.data.transactions).toEqual(current.data.transactions);
+    expect(again.counts).toMatchObject({ closing_reports: 0, monthly_goals: 0 });
   });
 
   it("同じミリ秒に作った行（DB はマイクロ秒まで持つ）でも、復元の前後で並びが変わらない", async () => {
@@ -368,7 +417,9 @@ describe("X4 全削除", () => {
 
     const res = await deleteAll({ confirm: "削除" });
     expect(res.status).toBe(200);
-    expect((await readJson(res)).data.deleted).toMatchObject({ transactions: 6, accounts: 1, categories: 1, receipts: 1 });
+    expect((await readJson(res)).data.deleted).toMatchObject({
+      transactions: 6, accounts: 1, categories: 1, receipts: 1, closing_reports: 2, monthly_goals: 2,
+    });
     expect(Object.values(await countAll(me.id)).every((n) => n === 0)).toBe(true);
     expect(await countAll(other.id)).toEqual(otherBefore);
     expect(await adminSql("SELECT id FROM auth.users WHERE id = $1", [me.id])).toHaveLength(1);
@@ -388,12 +439,40 @@ describe("X4 全削除", () => {
       await db.budgetRule.deleteMany({});
       await db.budgetFrame.deleteMany({});
       await db.csvImport.deleteMany({});
+      await db.closingReport.deleteMany({});
+      await db.monthlyGoal.deleteMany({});
     });
     expect(await countAll(other.id)).toEqual(before);
     // ブラウザから anon キー＋自分のログインで直接消そうとしても消えない
     await me.client.from("transactions").delete().eq("user_id", other.id);
     await me.client.from("accounts").delete().eq("user_id", other.id);
+    await me.client.from("closing_reports").delete().eq("user_id", other.id);
+    await me.client.from("monthly_goals").delete().eq("user_id", other.id);
     expect(await countAll(other.id)).toEqual(before);
+  });
+
+  it("決算のまとめ（DELETE のポリシー、20261202000000）: 本人の行は消え、他人の行は消えない。決算日の設定は残る", async () => {
+    const me = await newUser("x4-closing-me");
+    const other = await newUser("x4-closing-other");
+    await seedFull(me.id, "自分");
+    await seedFull(other.id, "他人");
+    await adminSql("INSERT INTO closing_settings (user_id, closing_day) VALUES ($1, 25)", [me.id]);
+    const n = async (t: string, id: string) => Number((await adminSql<{ n: string }>(`SELECT count(*) AS n FROM ${t} WHERE user_id = $1`, [id]))[0].n);
+
+    // 本人のログイン（anon キー）から直接: 自分の行は消え、他人の行は消えない
+    await me.client.from("closing_reports").delete().eq("month", "2026-08");
+    expect(await n("closing_reports", me.id)).toBe(1);
+    expect(await n("closing_reports", other.id)).toBe(2);
+
+    as(me);
+    const res = await deleteAll({ confirm: "削除" });
+    expect(res.status).toBe(200);
+    expect((await readJson(res)).data.deleted).toMatchObject({ closing_reports: 1, monthly_goals: 2 });
+    expect(await n("closing_reports", me.id)).toBe(0);
+    expect(await n("monthly_goals", me.id)).toBe(0);
+    expect(await n("closing_reports", other.id)).toBe(2);
+    expect(await n("monthly_goals", other.id)).toBe(2);
+    expect(await n("closing_settings", me.id)).toBe(1);
   });
 });
 

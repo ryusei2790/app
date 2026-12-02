@@ -36,6 +36,8 @@ const TABLE_LABELS: Record<string, string> = {
   receipts: "レシート",
   budget_frames: "費目",
   budget_rules: "対応表",
+  closing_reports: "決算のまとめ",
+  monthly_goals: "月の目標",
 };
 const countsText = (counts: Record<string, number>) =>
   Object.entries(TABLE_LABELS)

@@ -6,7 +6,7 @@
 
 import sharp from "sharp";
 import { expect, test, type Page } from "@playwright/test";
-import { createAccount, createUser, login } from "./helpers";
+import { createAccount, createUser, login, todayJst } from "./helpers";
 import { toDraft } from "../../src/lib/receipt/schema";
 import exclusiveTax from "../fixtures/receipts/exclusive-tax.json";
 import mixedReceipt from "../fixtures/receipts/discount-inner-mixed.json";
@@ -29,9 +29,15 @@ test("W3 スマホ幅で 取引を追加 → 一覧に出る → 月の合計に
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await page.keyboard.press("Escape");
 
-  // 一覧へはメニューから移動する（スマホではサイドバーを畳んでいる）
+  // 収支一覧は拡張機能（mywork#1150 のメニュー整理）。メニュー →「＋ 拡張機能を追加」→ 収支一覧を「追加」→ メニューから開く
+  // （スマホではサイドバーを畳んでいるので、メニューのボタンから開く）
   await page.getByRole("button", { name: "メニュー" }).click();
-  await page.getByRole("link", { name: /収支一覧/ }).click();
+  await page.locator("#mobile-menu").getByTestId("add-extension").click();
+  await page.waitForURL("**/extensions");
+  await page.getByTestId("extensions-off").getByRole("listitem").filter({ hasText: "収支一覧" }).getByRole("button", { name: "追加" }).click();
+  await expect(page.getByTestId("extensions-on")).toContainText("収支一覧");
+  await page.getByRole("button", { name: "メニュー" }).click();
+  await page.locator("#mobile-menu").getByRole("link", { name: /収支一覧/ }).click();
   await page.waitForURL("**/transactions");
   await expect(page.getByText("昼ごはん")).toBeVisible();
   await expect(page.getByText("支出 -¥1,234")).toBeVisible();
@@ -66,6 +72,9 @@ test("W4 レシートを撮る → 確認 → 保存（送る前に縮小され�
   await expect(page.getByLabel("合計（円）")).toHaveValue("598");
   await expect(page.getByLabel("消費税の確認")).toHaveText(/内税: 小計と合計が一致（¥598・うち消費税 ¥44）/);
   await page.getByLabel("合計（円）").fill("600");
+  // モックの読み取りは日付が 2026-10-07 で固定（tests/fixtures/receipts/normal.json と同じ）。
+  // 一覧は今月を開くので、今日撮ったレシートと同じく日付を今日にする（mywork#1317）
+  await page.locator("#rc-date").fill(todayJst());
   // 明細ごとのカテゴリ（AI の案＝食費）。1行を日用品に直すと、2件に分けて登録される（mywork#229）
   await expect(page.getByLabel("おにぎり 鮭 のカテゴリ")).toHaveValue(/.+/);
   await page.getByLabel("お茶 500ml のカテゴリ").selectOption({ label: "日用品" });
@@ -198,10 +207,11 @@ test("W6 新規登録・ログイン・ログアウト、未ログインは保�
   await page.getByLabel("メールアドレス").fill(email);
   await page.getByLabel(/パスワード/).fill("password-w6");
   await page.getByRole("button", { name: "アカウントを作成" }).click();
-  await page.waitForURL(/\/(calendar|login)$/);
+  // メール確認を切っているローカルではそのままホーム（/start、mywork#1150）に入る
+  await page.waitForURL(/\/(start|login)$/);
 
   // ログイン（新規登録でそのまま入れた場合は一度ログアウトしてから）
-  if (page.url().endsWith("/calendar")) {
+  if (page.url().endsWith("/start")) {
     await page.getByRole("button", { name: "メニュー" }).click();
     await page.getByRole("button", { name: "ログアウト" }).click();
     await page.waitForURL("**/login");

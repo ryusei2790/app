@@ -101,7 +101,7 @@ test("MC2 許可しない → AI の戻り先に access_denied", async ({ page }
   await page.getByLabel("メールアドレス").fill(user.email);
   await page.getByLabel("パスワード").fill(user.password);
   await page.getByRole("button", { name: "ログイン", exact: true }).click();
-  await page.waitForURL("**/calendar");
+  await page.waitForURL("**/start"); // ログイン後はホーム（mywork#1150）
 
   await page.goto(await consentUrl(sb.apiUrl, client, pkce()));
   await page.getByRole("button", { name: "許可しない" }).click();

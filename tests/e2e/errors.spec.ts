@@ -22,7 +22,7 @@ test("W14 無い URL・API の 500・通信切れで日本語の説明と「も�
   await expect(page.getByRole("heading", { name: "ページが見つかりません" })).toBeVisible();
   await page.screenshot({ path: "test-results/w14-not-found.png" });
   await page.getByRole("link", { name: "ホームへ戻る" }).click();
-  await expect(page).toHaveURL(/\/calendar/);
+  await expect(page).toHaveURL(/\/start$/); // ホームは /start（mywork#1150）
 
   // API が中身の無い 500（DB が落ちたとき）
   await page.route("**/api/v1/fixed-costs", (r) => r.fulfill({ status: 500, body: "" }));

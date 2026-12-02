@@ -10,7 +10,8 @@ test("W1 manifest が読め、アイコンが取れ、ページから参照さ�
   const res = await request.get("/manifest.webmanifest");
   expect(res.status()).toBe(200);
   const m = await res.json();
-  expect(m).toMatchObject({ start_url: "/calendar", display: "standalone" });
+  // ホームを開いたときの最初の画面は /start（mywork#1150 のメニュー整理。manifest.ts）
+  expect(m).toMatchObject({ start_url: "/start", display: "standalone" });
   for (const icon of m.icons) {
     const r = await request.get(icon.src);
     expect(r.status(), icon.src).toBe(200);
