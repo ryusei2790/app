@@ -98,7 +98,7 @@ export function ExtensionsView({ features }: { features: ExtensionFeature[] }) {
               </li>
             );
           })}
-          {on.length === 0 && <li className="text-xs text-gray-400">まだありません</li>}
+          {on.length === 0 && <li className="text-xs text-gray-500">まだありません</li>}
         </ul>
       </section>
 

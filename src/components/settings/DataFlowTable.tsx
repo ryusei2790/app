@@ -61,7 +61,7 @@ export function DataFlowTable() {
 
       <p className="text-xs text-gray-500">
         数字の意味は{" "}
-        <Link href={DEFINITIONS_PATH} className="text-blue-600 hover:underline">
+        <Link href={DEFINITIONS_PATH} className="text-blue-600 underline underline-offset-2">
           定義のページ
         </Link>
         {" "}に書いてあります。

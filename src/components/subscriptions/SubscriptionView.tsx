@@ -55,7 +55,7 @@ function priceOf(r: Row): string {
 /** URL のボタン。未設定なら押せない表示にする */
 function LinkButton({ href, label, name }: { href: string | null; label: string; name: string }) {
   if (!href) {
-    return <span className="inline-flex min-h-11 items-center px-1 text-xs text-gray-400">{label}未設定</span>;
+    return <span className="inline-flex min-h-11 items-center px-1 text-xs text-gray-500">{label}未設定</span>;
   }
   return (
     <a

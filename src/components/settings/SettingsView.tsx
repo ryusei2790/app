@@ -297,7 +297,7 @@ export function SettingsView() {
                   </div>
                   <button
                     onClick={() => handleDeleteAccount(acc.id)}
-                    className="text-gray-300 hover:text-red-500 transition-colors text-sm"
+                    className="text-gray-500 hover:text-red-500 transition-colors text-sm"
                   >
                     削除
                   </button>
@@ -439,7 +439,7 @@ export function SettingsView() {
                           {!cat.is_default && (
                             <button
                               onClick={() => handleDeleteCategory(cat.id)}
-                              className="text-gray-300 hover:text-red-500 transition-colors text-sm"
+                              className="text-gray-500 hover:text-red-500 transition-colors text-sm"
                             >
                               削除
                             </button>

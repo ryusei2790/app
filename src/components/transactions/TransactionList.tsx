@@ -133,9 +133,9 @@ export function TransactionList() {
         {summary ? (
           <>
             <div className="flex flex-wrap gap-x-6 gap-y-1">
-              <span className="text-green-600 font-medium">収入 +{formatAmount(summary.income.total)}</span>
-              <span className="text-red-500 font-medium">支出 -{formatAmount(summary.expense.total)}</span>
-              <span className={`font-medium ${summary.balance >= 0 ? "text-blue-600" : "text-orange-500"}`}>
+              <span className="text-green-700 font-medium">収入 +{formatAmount(summary.income.total)}</span>
+              <span className="text-red-600 font-medium">支出 -{formatAmount(summary.expense.total)}</span>
+              <span className={`font-medium ${summary.balance >= 0 ? "text-blue-600" : "text-orange-700"}`}>
                 残り {summary.balance >= 0 ? "+" : "-"}
                 {formatAmount(summary.balance)}
               </span>
@@ -147,13 +147,13 @@ export function TransactionList() {
               {scheduledCount > 0 && `。予定 ${scheduledCount}件は合計に入れていません`}
               {summary.transfers.count + summary.loans.count > 0 && `。振替・借入・返済 ${summary.transfers.count + summary.loans.count}件は支出・収入に入れていません`}
               {" "}
-              <Link href={DEFINITIONS_PATH} className="text-blue-600 hover:underline">
+              <Link href={DEFINITIONS_PATH} className="text-blue-600 underline underline-offset-2">
                 定義
               </Link>
             </p>
           </>
         ) : (
-          <span className="text-gray-400">合計を読み込み中…</span>
+          <span className="text-gray-500">合計を読み込み中…</span>
         )}
       </div>
 
@@ -172,7 +172,7 @@ export function TransactionList() {
           ))}
         </div>
       ) : transactions.length === 0 ? (
-        <div className="py-12 text-center text-sm text-gray-400">この期間の収支はありません</div>
+        <div className="py-12 text-center text-sm text-gray-500">この期間の収支はありません</div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
           <table className="w-full text-sm">
@@ -204,7 +204,7 @@ export function TransactionList() {
                     key={tx.id}
                     onClick={() => setEditing(tx)}
                     data-testid="tx-row"
-                    className={`cursor-pointer transition-colors hover:bg-gray-50 ${scheduled ? "text-gray-400" : ""}`}
+                    className={`cursor-pointer transition-colors hover:bg-gray-50 ${scheduled ? "text-gray-500" : ""}`}
                   >
                     <td className="whitespace-nowrap px-2 py-3 align-top text-gray-500 sm:px-4 sm:align-middle">
                       {new Date(tx.transaction_date).toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" })}
@@ -224,7 +224,7 @@ export function TransactionList() {
                         </button>
                       </div>
                       {/* スマホ幅: カテゴリ・口座・バッジは内容の下に（列を減らして文字が縦に割れないように） */}
-                      <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-gray-400 md:hidden">
+                      <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-gray-500 md:hidden">
                         <span>{tx.category?.name ?? "未分類"} · {tx.account?.name ?? "-"}</span>
                         <span className="flex gap-1 sm:hidden">
                           <SourceBadge source={tx.source} />
@@ -241,7 +241,7 @@ export function TransactionList() {
                       </div>
                     </td>
                     <td className="whitespace-nowrap px-2 py-3 text-right align-top tabular-nums sm:px-4 sm:align-middle">
-                      <span className={`font-medium ${tx.type === "expense" ? "text-red-500" : tx.kind === "refund" ? "text-teal-700" : "text-green-600"}`}>
+                      <span className={`font-medium ${tx.type === "expense" ? "text-red-600" : tx.kind === "refund" ? "text-teal-700" : "text-green-700"}`}>
                         {tx.type === "expense" ? "-" : "+"}
                         {formatAmount(Number(tx.amount))}
                       </span>

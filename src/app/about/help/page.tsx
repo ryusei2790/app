@@ -22,7 +22,7 @@ export default function HelpPage() {
         <p className="mt-2 text-sm text-gray-600">上から順にやれば使い始められます。各画面の「？」からもここに来られます。</p>
         <nav className="mt-3 flex flex-wrap gap-2 text-sm">
           {HELP_SECTIONS.map((s) => (
-            <a key={s.id} href={`#${s.id}`} className="rounded-full border border-gray-200 bg-white px-3 py-1 text-blue-600 hover:bg-gray-50">
+            <a key={s.id} href={`#${s.id}`} className="inline-flex items-center rounded-full border border-gray-200 bg-white px-3 py-1 text-blue-600 hover:bg-gray-50">
               {s.title}
             </a>
           ))}
@@ -34,7 +34,7 @@ export default function HelpPage() {
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-lg font-semibold text-gray-900">{s.title}</h2>
             {s.href && (
-              <Link href={s.href} className="text-sm text-blue-600 hover:underline">
+              <Link href={s.href} className="inline-flex items-center text-sm text-blue-600 hover:underline">
                 画面を開く →
               </Link>
             )}
@@ -55,7 +55,7 @@ export default function HelpPage() {
       ))}
 
       <p className="text-sm text-gray-600">
-        数字の数え方は <Link href={DEFINITIONS_PATH} className="text-blue-600 hover:underline">数字の定義</Link> にあります。
+        数字の数え方は <Link href={DEFINITIONS_PATH} className="text-blue-600 underline underline-offset-2">数字の定義</Link> にあります。
       </p>
     </article>
   );

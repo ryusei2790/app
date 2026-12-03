@@ -191,9 +191,9 @@ export function CalendarView() {
       {(() => {
         const s = summary && summary.month === ym ? summary : summaryFailed && !loading ? { ...monthSummary, current: false } : null;
         const cells = [
-          { key: "income", label: "収入", value: s?.income, cls: "text-green-600" },
-          { key: "expense", label: "支出", value: s?.expense, cls: "text-red-500" },
-          { key: "balance", label: "残り", value: s?.balance, cls: (s?.balance ?? 0) >= 0 ? "text-blue-600" : "text-orange-500" },
+          { key: "income", label: "収入", value: s?.income, cls: "text-green-700" },
+          { key: "expense", label: "支出", value: s?.expense, cls: "text-red-600" },
+          { key: "balance", label: "残り", value: s?.balance, cls: (s?.balance ?? 0) >= 0 ? "text-blue-600" : "text-orange-700" },
         ];
         return (
           <div data-testid="calendar-month-summary">

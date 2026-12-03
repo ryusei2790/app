@@ -104,10 +104,10 @@ export function DayTransactionList({
         </div>
         <div className="flex gap-4 text-sm font-medium">
           {totalExpense > 0 && (
-            <span className="text-red-500">支出 {formatAmount(totalExpense)}</span>
+            <span className="text-red-600">支出 {formatAmount(totalExpense)}</span>
           )}
           {totalIncome > 0 && (
-            <span className="text-green-600">収入 +{formatAmount(totalIncome)}</span>
+            <span className="text-green-700">収入 +{formatAmount(totalIncome)}</span>
           )}
         </div>
       </div>
@@ -157,7 +157,7 @@ export function DayTransactionList({
                 </span>
                 <span
                   className={`shrink-0 text-sm font-medium ${
-                    tx.type === "expense" ? "text-red-500" : "text-green-600"
+                    tx.type === "expense" ? "text-red-600" : "text-green-700"
                   }`}
                 >
                   {tx.type === "expense" ? "-" : "+"}
@@ -177,7 +177,7 @@ export function DayTransactionList({
           ))}
         </ul>
       ) : (
-        <p className="py-6 text-center text-sm text-gray-400">
+        <p className="py-6 text-center text-sm text-gray-500">
           この日の収支はありません
         </p>
       )}
@@ -193,7 +193,7 @@ export function DayTransactionList({
         <button
           type="button"
           onClick={() => setShowForm(true)}
-          className="w-full rounded-lg border-2 border-dashed border-gray-200 py-3 text-sm text-gray-400 hover:border-blue-300 hover:text-blue-500 transition-colors"
+          className="w-full rounded-lg border-2 border-dashed border-gray-200 py-3 text-sm text-gray-500 hover:border-blue-300 hover:text-blue-500 transition-colors"
         >
           + 収支を追加
         </button>

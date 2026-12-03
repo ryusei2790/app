@@ -127,10 +127,10 @@ function ResetPasswordForm() {
             </form>
           )}
           <div className="flex flex-col items-center text-sm">
-            <Link href="/forgot-password" className="inline-block py-2 text-blue-600 hover:underline">
+            <Link href="/forgot-password" className="inline-flex items-center py-2 text-blue-600 hover:underline">
               メールを送り直す
             </Link>
-            <Link href="/login" className="inline-block py-2 text-blue-600 hover:underline">
+            <Link href="/login" className="inline-flex items-center py-2 text-blue-600 hover:underline">
               ログイン画面へ戻る
             </Link>
           </div>

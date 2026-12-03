@@ -22,7 +22,7 @@ export default function TermsPage() {
       <h2 className="text-base font-bold">5. 個人情報</h2>
       <p>取り扱いは<a href="/about/privacy" className="text-blue-600 underline">プライバシー</a>のとおりです。</p>
       <h2 className="text-base font-bold">6. 問い合わせ</h2>
-      <p><a href="https://frural.jp/contact" className="text-blue-600 underline">https://frural.jp/contact</a></p>
+      <p><a href="https://frural.jp/contact" className="inline-flex items-center text-blue-600 underline">https://frural.jp/contact</a></p>
     </article>
   );
 }

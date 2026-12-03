@@ -90,7 +90,7 @@ export function ImportHistoryList({ reloadKey = 0, limit = 10, onUndone }: Props
             <li key={h.id} className="py-3 text-sm">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className={`truncate font-medium ${undone ? "text-gray-400 line-through" : "text-gray-900"}`}>{h.filename}</p>
+                  <p className={`truncate font-medium ${undone ? "text-gray-500 line-through" : "text-gray-900"}`}>{h.filename}</p>
                   <p className="text-xs text-gray-500">
                     {h.account?.name ?? "—"} · {new Date(h.imported_at).toLocaleDateString("ja-JP")} · {h.row_count}件
                   </p>

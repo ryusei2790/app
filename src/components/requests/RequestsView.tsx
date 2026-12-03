@@ -69,7 +69,7 @@ export function RequestsView({ isOwner }: { isOwner: boolean }) {
       <section>
         <h2 className="text-sm font-bold text-gray-700">送った要望</h2>
         {mine === null ? (
-          <p className="mt-2 text-sm text-gray-400">読み込み中…</p>
+          <p className="mt-2 text-sm text-gray-500">読み込み中…</p>
         ) : mine.length === 0 ? (
           <p className="mt-2 text-sm text-gray-500">まだありません</p>
         ) : (
@@ -91,7 +91,7 @@ export function RequestsView({ isOwner }: { isOwner: boolean }) {
         <section>
           <h2 className="text-sm font-bold text-gray-700">みんなの要望（社長だけに表示）</h2>
           {all === null ? (
-            <p className="mt-2 text-sm text-gray-400">読み込み中…</p>
+            <p className="mt-2 text-sm text-gray-500">読み込み中…</p>
           ) : all.length === 0 ? (
             <p className="mt-2 text-sm text-gray-500">まだありません</p>
           ) : (

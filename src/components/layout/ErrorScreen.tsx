@@ -43,7 +43,7 @@ export function ErrorScreen({
           使い方を見る
         </Link>
       </div>
-      {digest && <p className="text-xs text-gray-400">エラー番号: {digest}</p>}
+      {digest && <p className="text-xs text-gray-500">エラー番号: {digest}</p>}
     </div>
   );
 }

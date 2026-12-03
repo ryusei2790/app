@@ -64,7 +64,7 @@ export function MonthSummary({
     : period.status === "current" ? FOOTNOTES.period : period.status === "past" ? FOOTNOTES.pastMonth : FOOTNOTES.futureMonth;
   const card = "rounded-xl border p-3 sm:p-4";
   const value = "mt-1 whitespace-nowrap text-base font-bold tabular-nums sm:text-2xl";
-  const note = "mt-1 text-[11px] leading-snug text-gray-500";
+  const note = "mt-1 text-[11px] leading-snug text-gray-600";
 
   return (
     <section aria-label="月の数字" className="space-y-2">
@@ -85,21 +85,21 @@ export function MonthSummary({
       )}
       <div className="grid grid-cols-2 gap-2 sm:gap-3">
         <div className={`${card} border-red-100 bg-red-50`}>
-          <p className="text-xs font-medium text-red-600">{expenseLabel}</p>
+          <p className="text-xs font-medium text-red-700">{expenseLabel}</p>
           <p className={`${value} text-red-700`} data-testid="expense-total">
             -{yen(expenseTotal)}
           </p>
           <p className={note} data-testid="expense-footnote">{withForecast ? FOOTNOTES.expenseForecast : FOOTNOTES.expense}</p>
         </div>
         <div className={`${card} border-green-100 bg-green-50`}>
-          <p className="text-xs font-medium text-green-600">{withForecast ? "収入（見込み込み）" : "収入"}</p>
+          <p className="text-xs font-medium text-green-700">{withForecast ? "収入（見込み込み）" : "収入"}</p>
           <p className={`${value} text-green-700`} data-testid="income-total">
             +{yen(incomeTotal)}
           </p>
           <p className={note}>{withForecast ? FOOTNOTES.incomeForecast : FOOTNOTES.income}</p>
         </div>
         <div className={`${card} ${balance >= 0 ? "border-blue-100 bg-blue-50" : "border-orange-100 bg-orange-50"}`}>
-          <p className={`text-xs font-medium ${balance >= 0 ? "text-blue-600" : "text-orange-600"}`}>{withForecast ? "残り（見込み込み）" : "残り"}</p>
+          <p className={`text-xs font-medium ${balance >= 0 ? "text-blue-600" : "text-orange-700"}`}>{withForecast ? "残り（見込み込み）" : "残り"}</p>
           <p className={`${value} ${balance >= 0 ? "text-blue-700" : "text-orange-700"}`} data-testid="balance-total">
             {balance >= 0 ? "+" : "-"}
             {yen(balance)}

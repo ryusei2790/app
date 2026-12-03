@@ -249,7 +249,7 @@ export function ClosingView({ initialMonth = null, openGoal = false }: { initial
           >
             {data.report.markdown}
           </ReactMarkdown>
-          <p className="mt-3 text-right text-xs text-gray-400">
+          <p className="mt-3 text-right text-xs text-gray-500">
             作成 {new Date(data.report.updatedAt).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}・AI の提案です。数字は集計どおり、文章は参考に
           </p>
         </article>
@@ -273,7 +273,7 @@ export function ClosingView({ initialMonth = null, openGoal = false }: { initial
         />
       )}
 
-      <Link href="/start" className="block text-center text-sm text-blue-600 hover:underline">
+      <Link href="/start" className="flex items-center justify-center text-center text-sm text-blue-600 hover:underline">
         ホームへ戻る
       </Link>
     </div>

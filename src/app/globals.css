@@ -128,3 +128,43 @@
     @apply font-sans;
   }
 }
+/*
+ * 押す所 44px・入力欄の文字 16px（mywork#1680 ⑧ KUP11、UX 調査 KU21・KU23）
+ * 画面ごとの class を1つずつ直す代わりに、スマホ幅と指で触る端末だけ、共通の下限をここ1か所で決める。
+ * - 押す所（ボタン・リンク・選ぶ欄・入力欄・チェックの付いたラベル）は高さ 44px 以上。ボタンとリンクは幅も 44px 以上
+ *   （Apple の HIG と WCAG 2.5.5 の 44px）。min-height なので、h-8 などの高さの指定より大きい方が勝つ。
+ *   文の中のリンク（display: inline）には min-height が効かないので、文の行の高さは変わらない
+ * - 下限を外したい所は min-h-0 / min-w-0 を付ける（base より utilities が勝つ）。カレンダーのマスは min-w-0 で幅を保つ
+ * - 入力欄は 16px 以上（iPhone の Safari は 16px 未満の欄を押すと画面を拡大して戻らない）。
+ *   text-sm / text-xs の欄は、その欄の中だけ --text-sm / --text-xs を 1rem に置き換える。text-base 以上はそのまま
+ */
+@layer base {
+  @media (max-width: 767.98px), (pointer: coarse) {
+    button,
+    a,
+    summary,
+    select,
+    textarea,
+    [role="button"],
+    [role="tab"],
+    [role="link"],
+    input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [type="file"], [type="color"]),
+    label:has(> input[type="checkbox"], > input[type="radio"]) {
+      min-height: 44px;
+    }
+    button,
+    a,
+    [role="button"],
+    [role="tab"],
+    [role="link"] {
+      min-width: 44px;
+    }
+    input,
+    select,
+    textarea {
+      --text-xs: 1rem;
+      --text-sm: 1rem;
+      font-size: max(1rem, 1em);
+    }
+  }
+}

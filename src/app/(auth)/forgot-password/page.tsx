@@ -97,7 +97,7 @@ export default function ForgotPasswordPage() {
           )}
 
           <p className="text-center text-sm">
-            <Link href="/login" className="inline-block py-2 text-blue-600 hover:underline">
+            <Link href="/login" className="inline-flex items-center py-2 text-blue-600 hover:underline">
               ログイン画面へ戻る
             </Link>
           </p>

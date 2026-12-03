@@ -151,7 +151,7 @@ export default function SignupPage() {
 
           <p className="text-center text-sm text-gray-600">
             すでにアカウントをお持ちの方は{" "}
-            <Link href="/login" className="text-blue-600 hover:underline">
+            <Link href="/login" className="text-blue-600 underline underline-offset-2">
               ログイン
             </Link>
           </p>

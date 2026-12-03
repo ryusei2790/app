@@ -167,7 +167,7 @@ export function MenuChat() {
             </div>
           </div>
         ))}
-        {sending && <p className="text-xs text-gray-400">考えています…</p>}
+        {sending && <p className="text-xs text-gray-500">考えています…</p>}
         <div ref={endRef} aria-hidden="true" />
       </div>
 

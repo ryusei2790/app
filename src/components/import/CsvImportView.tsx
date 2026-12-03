@@ -239,12 +239,12 @@ export function CsvImportView({ isOwner = false }: { isOwner?: boolean }) {
             {file ? (
               <div>
                 <p className="break-all text-sm font-medium text-green-700">{file.name}</p>
-                <p className="mt-1 text-xs text-green-600">{(file.size / 1024).toFixed(1)} KB</p>
+                <p className="mt-1 text-xs text-green-700">{(file.size / 1024).toFixed(1)} KB</p>
               </div>
             ) : (
               <div>
                 <p className="text-sm text-gray-500">タップして CSV を選ぶ</p>
-                <p className="mt-1 text-xs text-gray-400">家計簿アプリの書き出し・エポス・セゾンに対応</p>
+                <p className="mt-1 text-xs text-gray-500">家計簿アプリの書き出し・エポス・セゾンに対応</p>
               </div>
             )}
           </div>

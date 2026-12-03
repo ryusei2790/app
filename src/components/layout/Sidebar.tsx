@@ -36,7 +36,7 @@ export function Sidebar({ userEmail, menu }: SidebarProps) {
         <Link href={HOME_PATH} aria-label="カレンダー家計簿（ホームへ）" className="text-base font-bold text-gray-900 hover:text-blue-700">
           カレンダー家計簿
         </Link>
-        <p className="mt-0.5 text-xs text-gray-400 truncate">{userEmail}</p>
+        <p className="mt-0.5 text-xs text-gray-500 truncate">{userEmail}</p>
       </div>
 
       {/* ナビゲーション */}

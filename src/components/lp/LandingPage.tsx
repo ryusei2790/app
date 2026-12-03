@@ -33,20 +33,20 @@ function DemoCalendar() {
       </div>
       <div className="grid grid-cols-7 gap-1 text-center text-[10px]">
         {["日", "月", "火", "水", "木", "金", "土"].map((w) => (
-          <div key={w} className="text-gray-400">{w}</div>
+          <div key={w} className="text-gray-500">{w}</div>
         ))}
         {DEMO_DAYS.map((v, i) => (
           <div key={i} className={`rounded-md py-1 ${v === null ? "" : v >= 5000 ? "bg-red-50" : "bg-gray-50"}`}>
             {v !== null && (
               <>
-                <div className="text-gray-500">{i - 1}</div>
-                <div className={`font-medium ${v >= 5000 ? "text-red-600" : "text-gray-800"}`}>{v ? v.toLocaleString() : "-"}</div>
+                <div className="text-gray-600">{i - 1}</div>
+                <div className={`font-medium ${v >= 5000 ? "text-red-700" : "text-gray-800"}`}>{v ? v.toLocaleString() : "-"}</div>
               </>
             )}
           </div>
         ))}
       </div>
-      <figcaption className="mt-2 text-center text-[10px] text-gray-400">画面の見本（数字はダミーです）</figcaption>
+      <figcaption className="mt-2 text-center text-[10px] text-gray-500">画面の見本（数字はダミーです）</figcaption>
     </figure>
   );
 }

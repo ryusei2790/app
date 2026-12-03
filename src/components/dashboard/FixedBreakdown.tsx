@@ -20,7 +20,7 @@ export function FixedBreakdown({ fixed }: { fixed: DashboardSummary["fixed"] }) 
     <section aria-label="固定と変動" className="space-y-2">
       <div className="grid grid-cols-3 gap-2 sm:gap-4">
         <div className={`${cell} border-green-100 bg-white`}>
-          <p className="text-xs font-medium text-green-600">固定の収入</p>
+          <p className="text-xs font-medium text-green-700">固定の収入</p>
           <p className={`${value} text-green-700`} data-testid="fixed-income">+{yen(fixed.fixed_income)}</p>
         </div>
         <div className={`${cell} border-purple-100 bg-white`}>
@@ -28,7 +28,7 @@ export function FixedBreakdown({ fixed }: { fixed: DashboardSummary["fixed"] }) 
           <p className={`${value} text-purple-700`} data-testid="fixed-expense">-{yen(fixed.fixed_expense)}</p>
         </div>
         <div className={`${cell} border-red-100 bg-white`}>
-          <p className="text-xs font-medium text-red-600">変動の支出</p>
+          <p className="text-xs font-medium text-red-700">変動の支出</p>
           <p className={`${value} text-red-700`} data-testid="variable-expense">-{yen(fixed.variable_expense)}</p>
         </div>
       </div>
