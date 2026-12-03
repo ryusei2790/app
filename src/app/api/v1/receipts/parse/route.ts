@@ -10,6 +10,7 @@
  *        失敗 → 予約を failed に（数えない）＋ 503 で手入力へ案内（P6）
  *        取り消し → cancelled（数えない）
  *   5. 応答を検査して下書きにし、予約を succeeded に（トークン数・費用だけ記録）
+ *   記録には結果の種類も残す（警告の有無と種類のコード・失敗の種類。mywork#1680 KP3）。中身は残さない
  * 画像はメモリ上だけで扱い、DB・ストレージ・ログのどこにも残さない（P5）。
  * user は JWT（requireAuth）からだけ取り、body の user_id などは見ない（S7）。
  */
@@ -19,6 +20,7 @@ import { todayJst } from "@/lib/date/jst";
 import { validateReceiptImage } from "@/lib/receipt/image";
 import { getReceiptProvider } from "@/lib/receipt/providers";
 import { readReceipt, ReceiptReadError } from "@/lib/receipt/parser";
+import { draftOutcome } from "@/lib/receipt/outcome";
 import { finishReceiptParse, getReceiptUsage, reserveReceiptParse } from "@/lib/quota";
 import type { ErrorCode } from "@/types/api";
 
@@ -65,11 +67,13 @@ export async function POST(request: Request) {
   // 4. 読む
   try {
     const result = await readReceipt(provider, bytes, check.mediaType, { today: todayJst(), signal: request.signal });
-    await finishReceiptParse(quota.logId, user.id, "succeeded", { model: result.model, ...result.usage });
+    await finishReceiptParse(quota.logId, user.id, "succeeded", { model: result.model, ...result.usage }, draftOutcome(result.draft));
     return ok({ draft: result.draft, model: result.model, usage: await getReceiptUsage(user) });
   } catch (e) {
     const reason = e instanceof ReceiptReadError ? e.reason : "provider_error";
-    await finishReceiptParse(quota.logId, user.id, reason === "cancelled" ? "cancelled" : "failed");
+    await finishReceiptParse(quota.logId, user.id, reason === "cancelled" ? "cancelled" : "failed", undefined, {
+      failureReason: reason,
+    });
     // 理由の種類だけ残す（画像・応答の中身は出さない）
     console.error("[receipts/parse] 読み取り失敗", reason);
     if (reason === "cancelled") return error("CANCELLED", "読み取りを取り消しました。", 499);

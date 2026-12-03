@@ -15,7 +15,7 @@
  */
 
 import { isOwner } from "@/lib/features";
-import { countReceiptUsage, finishReceiptParseRow, reserveReceiptParseRow } from "@/lib/admin-db";
+import { countReceiptUsage, finishReceiptParseRow, reserveReceiptParseRow, type ReceiptParseOutcome } from "@/lib/admin-db";
 
 export type QuotaReason = "user_day" | "user_month" | "global_month";
 
@@ -86,9 +86,10 @@ export async function finishReceiptParse(
   logId: string,
   userId: string,
   status: "succeeded" | "failed" | "cancelled",
-  usage?: { model?: string; inputTokens?: number; outputTokens?: number; costUsd?: number }
+  usage?: { model?: string; inputTokens?: number; outputTokens?: number; costUsd?: number },
+  outcome?: ReceiptParseOutcome
 ): Promise<void> {
-  await finishReceiptParseRow(logId, userId, status, usage);
+  await finishReceiptParseRow(logId, userId, status, usage, outcome);
 }
 
 export interface ReceiptUsage {
