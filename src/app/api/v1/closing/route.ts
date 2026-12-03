@@ -9,13 +9,16 @@
  * 作れる月は今月から12か月前まで（mywork#1238。以前は今月と先月だけ。加入したばかりの人が先月以前を後から決算できるように）。
  * GET はあわせて、月の選択肢（記録の有無・提案の有無）・その月の支出と目標・次の月の目標と候補を返す。
  * 目標の保存は PUT /api/v1/closing/goal。
+ * mywork#1680 ⑦ KUP8: 今月を開いたときは this_goal（今月の目標を決める欄の材料＝先月の支出と候補）も返す。
+ *   今まで今月の目標は「決算する月」を先月に変えないと決められなかった（入口が無い）。
  */
 
 import { error, ok, readJsonBody, requireAuth } from "@/lib/api-helpers";
 import { withUserDb } from "@/lib/db";
 import { isOwner } from "@/lib/features";
 import { todayJst } from "@/lib/date/jst";
-import { loadMonthlySummary } from "@/lib/aggregate/load";
+import { loadMonthlySummary, loadMonthTxs } from "@/lib/aggregate/load";
+import { summarize } from "@/lib/aggregate/monthly";
 import { getCreateMessage } from "@/lib/menu/chat";
 import { buildFacts, closingDateOf, isAfterClosing, isClosingDay, nextMonth, prevMonth, runClosingBot } from "@/lib/closing/bot";
 import { goalProgress, goalSuggestions, isClosableMonth, isGoalMonth, monthRelLabel, selectableMonths } from "@/lib/closing/goals";
@@ -61,6 +64,14 @@ export async function GET(request: Request) {
     ? await withUserDb(user.id, async (db) => (await loadMonthlySummary(db, user.id, month, { today, owner })).summary.expense.total)
     : 0;
 
+  // 今月を開いたときだけ: 今月の目標を決める欄の材料（KUP8）。候補は先月の支出から（先月を選び直さなくても出る）
+  const isCurrent = month === today.slice(0, 7);
+  const prev = prevMonth(month);
+  const prevExpense =
+    isCurrent && withRecords.has(prev)
+      ? await withUserDb(user.id, async (db) => summarize({ txs: await loadMonthTxs(db, user.id, prev), month: prev, today }).expense.total)
+      : 0;
+
   const reported = new Set(months);
   return ok({
     month,
@@ -83,6 +94,9 @@ export async function GET(request: Request) {
     // 月の途中（決算日の前）の今月は、途中の少ない支出から来月の目標の候補が出てしまうので、決算日を過ぎてから出す
     can_set_next_goal: hasRecords && isGoalMonth(next, today) && (month !== today.slice(0, 7) || isAfterClosing(today, month, day)),
     goal_suggestions: goalSuggestions(expense),
+    this_goal: isCurrent
+      ? { month, label: "今月", from_month: withRecords.has(prev) ? prev : null, from_expense: prevExpense, suggestions: goalSuggestions(prevExpense), current: goal?.expenseGoal ?? null }
+      : null,
   });
 }
 

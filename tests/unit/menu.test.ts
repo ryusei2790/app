@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import type Anthropic from "@anthropic-ai/sdk";
 import { CATALOG, FIXED_FEATURES, STANDARD_FEATURES } from "@/lib/menu/catalog";
 import { applyTool, buildMenu, visibleLayout, describeCatalog, validateLayout, type LayoutItem } from "@/lib/menu/layout";
-import { cleanHistory, runChat, type CreateMessage } from "@/lib/menu/chat";
+import { cleanHistory, runChat, screenLink, type CreateMessage } from "@/lib/menu/chat";
 
 const user = { isOwner: false };
 const owner = { isOwner: true };
@@ -174,5 +174,60 @@ describe("M3 チャット", () => {
     expect(cleanHistory([{ role: "assistant", content: "a" }])).toBeNull();
     expect(cleanHistory([{ role: "system", content: "a" }])).toBeNull();
     expect(cleanHistory([{ role: "user", content: "x".repeat(900) }])![0].content).toHaveLength(500);
+  });
+});
+
+describe("M7 画面への案内（mywork#1680 ⑦ KUP13＝KP6 の a）", () => {
+  it("「先月の決算をして」に、先月を選んだ決算の画面のボタンを返す（断らない）", async () => {
+    const { create, calls } = scripted([
+      msg([toolUse("t1", "show_screen", { id: "closing", month: "2026-11" })], "tool_use"),
+      msg([text("下のボタンで先月の決算の画面が開きます。「決算の提案を作る」を押してください")], "end_turn"),
+    ]);
+    const r = await runChat({ history: [{ role: "user", content: "先月の決算をして" }], layout: [], isOwner: false, create, today: "2026-12-03" });
+    expect(r.links).toEqual([{ href: "/closing?month=2026-11", label: "🧾 2026年11月の決算を開く" }]);
+    expect(r.layout).toEqual([]);
+    // 今日の日付（先月を数えるため）は渡すが、金額は渡さない
+    expect(String(calls[0].system)).toContain("2026-12-03");
+    expect(String(calls[0].system)).toContain("show_screen");
+  });
+  it("金額の質問は「質問して集計」に質問つきで（拡張機能に無くても開ける）", () => {
+    const r = screenLink({ id: "ask", question: " 今月の食費は？ " }, { isOwner: false });
+    expect(r.ok && r.link.href).toBe(`/ask?q=${encodeURIComponent("今月の食費は？")}`);
+  });
+  it("リンクはカタログからだけ作る（作り出した id・外の URL・社長専用は通さない）", () => {
+    expect(screenLink({ id: "https://evil.example" }, { isOwner: false }).ok).toBe(false);
+    expect(screenLink({ id: "stocks" }, { isOwner: false }).ok).toBe(false);
+    expect(screenLink({ id: "budget" }, { isOwner: false }).ok).toBe(false);
+    expect(screenLink({ id: "budget" }, { isOwner: true }).ok).toBe(true);
+    // 月の形が違えば月を付けない
+    const r = screenLink({ id: "closing", month: "2026-13" }, { isOwner: false });
+    expect(r.ok && r.link.href).toBe("/closing");
+    // 決算以外に month、集計以外に question を付けても無視
+    const d = screenLink({ id: "dashboard", month: "2026-11", question: "x" }, { isOwner: false });
+    expect(d.ok && d.link.href).toBe("/dashboard");
+  });
+  it("質問文は100字まで・URL に入れる形に直す", () => {
+    const long = "あ".repeat(150) + "&x=1";
+    const r = screenLink({ id: "ask", question: long }, { isOwner: false });
+    expect(r.ok && decodeURIComponent(r.link.href.slice("/ask?q=".length))).toBe("あ".repeat(100));
+  });
+  it("ボタンは1回の返事で3つまで・同じものは1つ", async () => {
+    const { create } = scripted([
+      msg(
+        [
+          toolUse("t1", "show_screen", { id: "closing" }),
+          toolUse("t2", "show_screen", { id: "closing" }),
+          toolUse("t3", "show_screen", { id: "ask" }),
+          toolUse("t4", "show_screen", { id: "review" }),
+          toolUse("t5", "show_screen", { id: "dashboard" }),
+        ],
+        "tool_use"
+      ),
+      msg([text("")], "end_turn"),
+    ]);
+    const r = await runChat({ history: [{ role: "user", content: "全部" }], layout: [], isOwner: false, create });
+    expect(r.links.map((l) => l.href)).toEqual(["/closing", "/ask", "/review"]);
+    // 文が空でもボタンがあれば案内の一言を返す
+    expect(r.reply).toBe("下のボタンから開けます。");
   });
 });

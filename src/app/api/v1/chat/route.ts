@@ -10,6 +10,7 @@ import { buildMenu, visibleLayout } from "@/lib/menu/layout";
 import { cleanHistory, getCreateMessage, runChat } from "@/lib/menu/chat";
 import { bumpChatUsage, loadLayout, saveLayout } from "@/lib/menu/store";
 import { createFeatureRequest } from "@/lib/requests/store";
+import { todayJst } from "@/lib/date/jst";
 
 function dailyLimit(): number {
   const v = Number(process.env.CHAT_QUOTA_USER_DAY);
@@ -43,6 +44,7 @@ export async function POST(request: Request) {
       isOwner: owner,
       create,
       model: process.env.CHAT_MODEL,
+      today: todayJst(),
       saveRequest: async (text) => {
         await createFeatureRequest(user.id, text);
       },
@@ -58,6 +60,8 @@ export async function POST(request: Request) {
   return ok({
     reply: result.reply,
     changes: result.changes,
+    // 画面を開くボタン（mywork#1680 ⑦ KUP13）。href はカタログから組み立てたものだけ
+    links: result.links,
     // 「元に戻す」用に変える前の並びも返す
     previous: layoutChanged ? before : null,
     menu: buildMenu(result.layout, { isOwner: owner }),

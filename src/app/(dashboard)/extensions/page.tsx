@@ -12,6 +12,6 @@ export default async function ExtensionsPage() {
   const user = await getAuthUser();
   const features = catalogFor({ isOwner: isOwner(user) })
     .filter((f) => !f.fixed)
-    .map(({ id, label, icon, description }) => ({ id, label, icon, description }));
+    .map(({ id, label, icon, description, href }) => ({ id, label, icon, description, href }));
   return <ExtensionsView features={features} />;
 }

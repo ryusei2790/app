@@ -7,6 +7,7 @@
  * - 続けての質問（「内訳は？」「先月と比べて」）のため、直前の条件を previous として送る（Q8）
  * - 読めなかったら数字を出さず、例文を押せるように出す（Q4）
  * 会話はこの画面のメモリだけ（保存しない）。
+ * mywork#1680 ⑦ KUP13: 案内チャットのボタン（/ask?q=…）から来たら、その質問を開いたときに1回だけ自動で聞く（外部 AI は使わないので押す前に送っても安全）。
  */
 
 "use client";
@@ -44,7 +45,7 @@ function todayJstClient(): string {
   return new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 }
 
-export function AskView() {
+export function AskView({ initialQuestion = null }: { initialQuestion?: string | null } = {}) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -81,6 +82,15 @@ export function AskView() {
     setInput("");
     void send({ question, ...(last ? { previous: last.answer.reading } : {}) }, question);
   }
+
+  // チャットから質問つきで開いたら1回だけ聞く。StrictMode で effect が2回走っても二重に送らないよう ref で止める。
+  // setState は send の中の非同期の流れで呼ぶ（effect の本体では呼ばない）
+  const askedInitial = useRef(false);
+  useEffect(() => {
+    if (!initialQuestion || askedInitial.current) return;
+    askedInitial.current = true;
+    void Promise.resolve().then(() => send({ question: initialQuestion }, initialQuestion));
+  }, [initialQuestion]);
 
   function rerun(reading: Reading, note: string) {
     if (busy) return;

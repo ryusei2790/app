@@ -2,6 +2,9 @@
  * @file app/(dashboard)/start/page.tsx
  * @description ホーム（mywork#1150 Q2 A）。標準3つ（手入力・レシート・今月の決算）を大きいボタンで出し、
  * その下に本人が足した拡張機能を並べる。ログイン後とアプリの起動はここに来る。
+ *
+ * mywork#1680 ⑦（KUP5＝KP7・KUP8）: 標準3つの形は変えずに、上に「今月の数字」の1枚を足した
+ * （今月の支出・目標と残り・要確認の件数・決算までの日数）。数字が読めなくてもホームは出す（1枚を出さないだけ）。
  */
 
 import Link from "next/link";
@@ -9,13 +12,38 @@ import { redirect } from "next/navigation";
 import { getAuthUser } from "@/lib/api-helpers";
 import { STANDARD_FEATURES } from "@/lib/menu/catalog";
 import { menuForUser } from "@/lib/menu/menu-for-user";
+import { todayJst } from "@/lib/date/jst";
+import { loadHomeMonth, type HomeCard } from "@/lib/home/month-card";
+import { HomeMonthCard } from "@/components/home/HomeMonthCard";
+
+/**
+ * 今月の数字を読む。DB が一時的に読めなくても、ホーム（標準3つ）は出したいので null を返す。
+ * エラーの中身（SQL など）は画面に出さず、サーバーのログにだけ短く残す。
+ */
+async function safeHomeMonth(userId: string): Promise<HomeCard | null> {
+  try {
+    return await loadHomeMonth(userId, todayJst());
+  } catch (e) {
+    console.error("[start] 今月の数字を読めませんでした", e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
+/**
+ * 支出の数字を押したときの行き先。カレンダーを出していればカレンダー、収支一覧だけならそちら。
+ * どちらも出していなくてもカレンダーの URL は開ける（拡張機能の OFF はメニューに出さないだけ）。
+ */
+function viewHrefFor(mine: { id: string; href: string }[]): string {
+  return (mine.find((m) => m.id === "home") ?? mine.find((m) => m.id === "transactions"))?.href ?? "/calendar";
+}
 
 export default async function StartPage() {
   const user = await getAuthUser();
   if (!user) redirect("/login");
-  const { mine } = await menuForUser(user);
+  const [{ mine }, card] = await Promise.all([menuForUser(user), safeHomeMonth(user.id)]);
   return (
     <div className="mx-auto max-w-xl space-y-6 p-4 sm:p-6">
+      {card && <HomeMonthCard card={card} viewHref={viewHrefFor(mine)} />}
       <div className="grid grid-cols-2 gap-3" data-testid="standard-features">
         {STANDARD_FEATURES.map((f, i) => (
           <Link
