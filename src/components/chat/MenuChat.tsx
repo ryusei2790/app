@@ -2,11 +2,12 @@
  * @file components/chat/MenuChat.tsx
  * @description メニューのチャット（mywork#573）。「ダッシュボードある？」と聞くと AI が機能を探し、マイメニューに足す。
  * 会話はこの画面のメモリだけに持つ（保存しない）。変更があったら結果カードと「元に戻す」を出し、メニューを読み直す。
+ * 送った・返事が来たら、いちばん新しい発言が見える所まで自動で送る（mywork#1680 KUP4。2問目から返事が画面の外に出ていた）。
  */
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { LayoutItem } from "@/lib/menu/layout";
 
@@ -25,6 +26,25 @@ export function MenuChat() {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const lastRef = useRef<HTMLDivElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+
+  // KUP4: 発言を送った・返事が来たら、いちばん新しいものまで送る。
+  // 1画面に収まらない長い返事は、頭から読めるよう返事の上端を合わせる（末尾に合わせると読み始めが隠れる）
+  useEffect(() => {
+    if (messages.length === 0) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const behavior: ScrollBehavior = reduce ? "auto" : "smooth";
+    const list = listRef.current;
+    const last = lastRef.current;
+    const lastIsReply = messages[messages.length - 1].role === "assistant";
+    if (lastIsReply && list && last && last.offsetHeight > list.clientHeight) {
+      last.scrollIntoView({ behavior, block: "start" });
+    } else {
+      endRef.current?.scrollIntoView({ behavior, block: "end" });
+    }
+  }, [messages, sending]);
 
   async function send(text: string) {
     const t = text.trim();
@@ -81,7 +101,8 @@ export function MenuChat() {
         欲しい機能を聞くと、メニューの「拡張機能」に追加します。置く順番・アイコン・名前も変えられます。
       </p>
 
-      <div className="mt-4 flex-1 space-y-3 overflow-y-auto" aria-live="polite">
+      {/* min-h-0: 会話が伸びても入力欄が画面の外へ押し出されず、この欄の中だけが送られる */}
+      <div ref={listRef} className="mt-4 min-h-0 flex-1 space-y-3 overflow-y-auto" aria-live="polite" data-testid="chat-log">
         {messages.length === 0 && (
           <div className="flex flex-wrap gap-2">
             {EXAMPLES.map((ex) => (
@@ -97,7 +118,12 @@ export function MenuChat() {
           </div>
         )}
         {messages.map((m, i) => (
-          <div key={i} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
+          <div
+            key={i}
+            ref={i === messages.length - 1 ? lastRef : undefined}
+            className={m.role === "user" ? "flex justify-end" : "flex justify-start"}
+            data-testid={m.role === "assistant" ? "chat-reply" : "chat-mine"}
+          >
             <div
               className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm ${
                 m.role === "user" ? "bg-blue-600 text-white" : "border border-gray-200 bg-white text-gray-800"
@@ -120,6 +146,7 @@ export function MenuChat() {
           </div>
         ))}
         {sending && <p className="text-xs text-gray-400">考えています…</p>}
+        <div ref={endRef} aria-hidden="true" />
       </div>
 
       {notice && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{notice}</p>}
