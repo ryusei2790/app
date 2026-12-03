@@ -187,19 +187,23 @@ model CsvImport {
 
 // -----------------------------------------------------------------------------
 // receipt_parse_logs — レシート読み取り1回ごとの記録（回数制限 L1〜L6 と費用の記録）
-// 書き込みはサーバーの管理者接続（lib/admin-db.ts）だけ。画像・読み取り結果は入れない（P5）
+// 書き込みはサーバーの管理者接続（lib/admin-db.ts）だけ。画像・読み取り結果は入れない（P5）。結果は種類のコードだけ（KP3）
 // -----------------------------------------------------------------------------
 model ReceiptParseLog {
-  id           String    @id @default(uuid()) @db.Uuid
-  userId       String    @map("user_id") @db.Uuid
-  status       String    @default("reserved") // "reserved" | "succeeded" | "failed" | "cancelled"
-  countsGlobal Boolean   @default(true) @map("counts_global")
-  model        String?
-  inputTokens  Int?      @map("input_tokens")
-  outputTokens Int?      @map("output_tokens")
-  costUsd      Decimal?  @map("cost_usd") @db.Decimal(10, 6)
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  finishedAt   DateTime? @map("finished_at") @db.Timestamptz
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  status        String    @default("reserved") // "reserved" | "succeeded" | "failed" | "cancelled"
+  countsGlobal  Boolean   @default(true) @map("counts_global")
+  model         String?
+  inputTokens   Int?      @map("input_tokens")
+  outputTokens  Int?      @map("output_tokens")
+  costUsd       Decimal?  @map("cost_usd") @db.Decimal(10, 6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  finishedAt    DateTime? @map("finished_at") @db.Timestamptz
+  // 結果の種類（mywork#1680 KP3、migration 20261203100000）。書くのは lib/admin-db.ts の生の SQL だけ（列が無い DB でも止まらないように）
+  draftStatus   String?   @map("draft_status") // "ok" | "needs_review" | "unsupported"
+  warningCodes  String[]  @default([]) @map("warning_codes")
+  failureReason String?   @map("failure_reason") // "provider_error" | "timeout" | "cancelled"
 
   profile Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
 

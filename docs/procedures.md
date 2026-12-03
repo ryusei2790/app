@@ -108,3 +108,35 @@
 - 反映後の確かめ: 本人のアドレスで「パスワードを忘れた方」→ メールが届く → リンクで新しいパスワード → ログイン（AI は本番のアカウントのパスワードを変えない）
 - 手元で通す: `npm test`（tests/unit/password-reset.test.ts）、`npm run test:db`（tests/api/password-reset-api.test.ts、本物のローカル Supabase で受付→リンク→新しいパスワードでログイン）、`npm run test:e2e`（tests/e2e/password-reset.spec.ts、375px、メールの設定なし）
 
+
+## 9. レシートの評価（評価セットと読み取りの記録。mywork#1680 ⑩ KP3、2026-12-03）
+- **評価セットは手元だけ**。このリポは公開なので、本人のレシートの写真と正解はリポに入れない。置き場所は `~/.local/share/kakebo-receipt-eval/`（リポの中のフォルダを渡すとスクリプトが止まる）
+  ```
+  ~/.local/share/kakebo-receipt-eval/
+    photos/<名前>.jpg|.jpeg|.png|.webp|.heic   レシートの写真（iPhone の HEIC のままでよい）
+    answers/<名前>.json                        正解。例 {"merchant":"ファミリーマート","date":"2026-11-30","total":598,"itemCount":3}（どれも省略可）
+    results/                                   結果（自動で作る）
+  ```
+- 写真を足す（本人）: Finder で photos/ に 20〜30枚コピーする。長い・しわ・暗い・外税・割引入りなど、ふだん困るものを混ぜる。正解は AI が写真を見て下書きし、本人が直してもよい
+- 回す（AI か本人）:
+  ```bash
+  cd ~/Mywork/dev/kakebo_next/app
+  # 1. 枚数だけ確かめる（お金はかからない）
+  RECEIPT_PARSER=mock node_modules/.bin/tsx --tsconfig tsconfig.json scripts/receipt-eval/run.ts --dry-run
+  # 2. 本物の AI で読む（1枚あたり数円〜十数円。30枚で数十〜百円台）。鍵は画面に出さない
+  RECEIPT_PARSER=anthropic RECEIPT_MODEL=claude-sonnet-5-5 ANTHROPIC_API_KEY="$(security find-generic-password -s <鍵の名前> -w)" \
+    node_modules/.bin/tsx --tsconfig tsconfig.json scripts/receipt-eval/run.ts --yes
+  ```
+  - 写真はアプリと同じ形（長辺 1,568px・JPEG 品質80、macOS の sips）にそろえてから、アプリと同じ readReceipt（30秒で打ち切り・1回だけ再試行）で読む
+  - 画面に出るのは割合だけ（合計・日付・店名・行数が正しい／明細の和が合計と合う／警告なしで読めた／警告の種類／秒数／費用）。`results/` には1枚ごとの採点の印（CSV）と要約（JSON）。読み取った店名・金額は書かない
+  - 直す前後を比べるときは、同じ写真で1回ずつ回して `results/` の要約を並べる
+- **本番の読み取りの記録**（`receipt_parse_logs`、10/08 から）: 1回ごとに成功・失敗（status）と秒数（finished_at − created_at）。migration `20261203100000_receipt_parse_log_outcome.sql` を当てたあとは、警告の有無（draft_status）・警告の種類のコード（warning_codes）・失敗の種類（failure_reason）も入る。レシートの中身・写真は入れない（P5）。当てる前もアプリは今までどおり動く（種類の記録だけ飛ばす）
+  - 数える SQL（読むだけ。本人の家計簿の中身には触れない）:
+    ```sql
+    SELECT status, draft_status, count(*),
+           round(avg(extract(epoch FROM finished_at - created_at))::numeric, 1) AS avg_s
+      FROM receipt_parse_logs WHERE created_at >= now() - interval '30 days'
+     GROUP BY 1, 2 ORDER BY 1, 2;
+    SELECT code, count(*) FROM receipt_parse_logs, unnest(warning_codes) AS code GROUP BY 1 ORDER BY 2 DESC;
+    ```
+- 写真は本番に残していない（12/03 確認: Supabase Storage のバケット 0・ファイル 0。コードも画像をメモリだけで扱う）。過去のレシートを評価に使うことはできないので、評価セットは本人が新しく置く

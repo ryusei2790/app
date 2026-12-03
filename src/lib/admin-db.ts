@@ -63,7 +63,8 @@ export async function finishReceiptParseRow(
   logId: string,
   userId: string,
   status: "succeeded" | "failed" | "cancelled",
-  usage: { model?: string; inputTokens?: number; outputTokens?: number; costUsd?: number } = {}
+  usage: { model?: string; inputTokens?: number; outputTokens?: number; costUsd?: number } = {},
+  outcome?: ReceiptParseOutcome
 ): Promise<void> {
   await prisma.receiptParseLog.updateMany({
     where: { id: logId, userId, status: "reserved" },
@@ -76,6 +77,41 @@ export async function finishReceiptParseRow(
       costUsd: usage.costUsd,
     },
   });
+  if (outcome) await recordReceiptParseOutcome(logId, userId, outcome);
+}
+
+/**
+ * 読み取りの結果の種類（mywork#1680 KP3）。残すのは種類だけで、レシートの中身・写真は入れない（P5）。
+ *   draftStatus   … 読めたときの下書きの状態（ok＝警告なし / needs_review＝警告あり / unsupported）
+ *   warningCodes  … 警告の種類のコード（文面は入れない）
+ *   failureReason … 失敗・取り消しの種類
+ */
+export interface ReceiptParseOutcome {
+  draftStatus?: "ok" | "needs_review" | "unsupported";
+  warningCodes?: string[];
+  failureReason?: "provider_error" | "timeout" | "cancelled";
+}
+
+/**
+ * 結果の種類を書く。予約を閉じる本体（finishReceiptParseRow の updateMany）とは分け、**失敗しても投げない**。
+ * なぜ分けるか:
+ *   列は migration 20261203100000 で足す。本番に当たる前（列が無い）でも、回数の記録と利用者への応答は今までどおり動かすため。
+ *   列が無いときの Postgres のエラー（42703）を含め、ここで起きたことは種類だけを記録して読み取りを止めない
+ * 本人の行だけを変える（他人の id を渡されても何もしない）のは本体と同じ。
+ */
+async function recordReceiptParseOutcome(logId: string, userId: string, outcome: ReceiptParseOutcome): Promise<void> {
+  const codes = [...new Set(outcome.warningCodes ?? [])];
+  try {
+    await prisma.$executeRaw`
+      UPDATE public.receipt_parse_logs
+         SET draft_status = ${outcome.draftStatus ?? null},
+             warning_codes = ${codes}::text[],
+             failure_reason = ${outcome.failureReason ?? null}
+       WHERE id = ${logId}::uuid AND user_id = ${userId}::uuid`;
+  } catch (e) {
+    const code = (e as { meta?: { code?: string } })?.meta?.code ?? (e as { code?: string })?.code ?? "unknown";
+    console.warn("[receipts/parse] 結果の種類を記録できませんでした", code);
+  }
 }
 
 /** 使った枚数（本人の今日・今月、全体の今月） */

@@ -57,3 +57,12 @@
 - 結果: 単体 497（496 pass・1 skip。tests/unit/password-reset.test.ts 10件を追加）、DB/API 299/300（tests/api/password-reset-api.test.ts 5件を追加＝本物のローカル GoTrue で受付→リンク→新しいパスワードでログイン・古いのは不可・2回目は不可・登録なしは同じ 200 でメールなし。落ちた1本は R5＝ローカル DB に別ブランチの表が残っているため。前から・範囲外）、E2E 32/32（tests/e2e/password-reset.spec.ts 4件を追加、375px、メールの設定なし）、tsc OK・eslint は前からの warning 2件だけ。ローカル Supabase＋偽の Resend で 375px の通し（写真 docs/pr/1680-password-reset/）
 - 本番の環境変数（名前だけ、12/03）に SUPABASE_SERVICE_ROLE_KEY・RESEND_API_KEY・MAIL_FROM はどれも無い＝本番では「送れない」案内だけが出る。届くようにするのは本人の手（#1680 のコメント）
 
+
+## 2026-12-03 数字で確かめる仕組み（mywork#1680 ⑩ KP3、dev-11）
+- 食い違いの確認: UX 調査は「成功・失敗・秒数の記録は残していない」と書いたが、`receipt_parse_logs`（10/08 の回数制限 #229）に1回ごとの status（succeeded・failed・cancelled）と created_at・finished_at があり、**成功・失敗・秒数はもう残っていた**。本番の件数（12/03、READ ONLY で件数だけ。中身・金額は読んでいない）: 50回（成功 49・失敗 1、10/21〜12/03）、秒数の中央値 4.4・最大 18.2。足りないのは「警告の有無」と「失敗の種類」だけ → **新しい表は作らず、この表に列を3つ足す**
+- 何を（記録）: migration `20261203100000_receipt_parse_log_outcome.sql`（draft_status・warning_codes・failure_reason。中身は入れない）。`lib/receipt/outcome.ts` で下書きから状態とコードだけを取り出し、`lib/admin-db.ts` が予約を閉じたあとに生の SQL で書く。**列が無い DB（本番に当てる前）でも読み取りは止めない**（書けなければ警告のコードだけログに出して進む。テストで列を隠して確かめた）
+- 何を（評価）: `lib/receipt/eval.ts`（採点: 合計・日付・店名・行数・明細の和・警告なし。読めなかった枚も分母に入れる）、`scripts/receipt-eval/run.ts`（手元の評価フォルダの写真をアプリと同じ形にそろえて readReceipt で読む。リポの中のフォルダは拒否・本物の AI は --yes が要る）。置き場所と手順は procedures.md 9.
+- 偽の写真での試し: sharp で作った架空のレシート画像 3枚＋壊れたファイル 1枚（スクラッチの一時フォルダ。リポに入れていない）を RECEIPT_PARSER=mock で通した → 読めた 3/4・壊れた1枚は not_image・3000×8000 の写真は縮小されて読めた・合計の正解を違えた枚は「合計が正しい」が 0
+- 写真の保存: 本番の Supabase Storage はバケット 0・ファイル 0（12/03）。コードも画像をメモリだけで扱う（P5）→ 過去の写真は使えない。評価セットは本人が新しく 20〜30枚置く
+- migration は本番に当てていない。#1680 で本人待ちの「本番 DB の2行」（20261202000000・20261203000000）と同じ `db push` で一緒に当たる（列を足すだけなのでコードより先でも後でもよい）
+- 重なり: 古い open の app#31（Stripe、範囲外）が route.ts・admin-db.ts・quota.ts・schema.prisma を触っている。あちらを再開するときに合わせる

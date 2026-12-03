@@ -286,6 +286,63 @@ describe("P6 AI の失敗では手入力へ案内し、回数を消費しない"
   });
 });
 
+describe("KP3 読み取りの記録に種類だけを残す（mywork#1680）", () => {
+  type Row = { status: string; draft_status: string | null; warning_codes: string[]; failure_reason: string | null; seconds: number };
+  async function lastLog(userId: string) {
+    const rows = await adminSql<Row>(
+      `SELECT status, draft_status, warning_codes, failure_reason,
+              extract(epoch FROM finished_at - created_at)::float AS seconds
+         FROM receipt_parse_logs WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1`,
+      [userId]
+    );
+    return rows[0];
+  }
+
+  it("警告なしで読めた: ok・コードなし・秒数が取れる", async () => {
+    const u = await createTestUser("rc-kp3-ok");
+    signInAs({ id: u.id, email: u.email });
+    expect((await parse.POST(parseRequest(jpeg))).status).toBe(200);
+    const log = await lastLog(u.id);
+    expect(log).toMatchObject({ status: "succeeded", draft_status: "ok", warning_codes: [], failure_reason: null });
+    expect(log.seconds).toBeGreaterThanOrEqual(0);
+  });
+
+  it("警告つき: needs_review と警告のコードだけ（店名・金額・文面は残さない）", async () => {
+    const u = await createTestUser("rc-kp3-warn");
+    signInAs({ id: u.id, email: u.email });
+    fakeReceipt.next = { kind: "text", text: JSON.stringify({ ...normal, merchant: "", total: 777, subtotal: 777 }) };
+    expect((await parse.POST(parseRequest(jpeg))).status).toBe(200);
+    const log = await lastLog(u.id);
+    expect(log.status).toBe("succeeded");
+    expect(log.draft_status).toBe("needs_review");
+    expect(log.warning_codes).toContain("missing_merchant");
+    const dump = JSON.stringify(await adminSql("SELECT * FROM receipt_parse_logs WHERE user_id=$1", [u.id]));
+    expect(dump).not.toContain("777");
+    expect(dump).not.toContain("読み取れませんでした");
+  });
+
+  it("失敗: failed と失敗の種類", async () => {
+    const u = await createTestUser("rc-kp3-fail");
+    signInAs({ id: u.id, email: u.email });
+    fakeReceipt.next = { kind: "error" };
+    expect((await parse.POST(parseRequest(jpeg))).status).toBe(503);
+    expect(await lastLog(u.id)).toMatchObject({ status: "failed", draft_status: null, failure_reason: "provider_error" });
+  });
+
+  it("列がまだ無い DB（migration 20261203100000 の前）でも、読み取りと回数の記録は今までどおり", async () => {
+    const u = await createTestUser("rc-kp3-old");
+    signInAs({ id: u.id, email: u.email });
+    await adminSql("ALTER TABLE receipt_parse_logs RENAME COLUMN draft_status TO draft_status_kp3_hidden");
+    try {
+      const res = await parse.POST(parseRequest(jpeg));
+      expect(res.status).toBe(200);
+      expect((await logs(u.id)).map((l) => l.status)).toEqual(["succeeded"]);
+    } finally {
+      await adminSql("ALTER TABLE receipt_parse_logs RENAME COLUMN draft_status_kp3_hidden TO draft_status");
+    }
+  });
+});
+
 describe("P9 AI に個人情報を渡さない", () => {
   it("提供元に渡るのは画像・形式・指示文だけで、ユーザー ID・メールを含まない", async () => {
     asA();
