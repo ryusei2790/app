@@ -3,6 +3,8 @@
  * @description 設定画面（Client Component）。
  * 口座管理（追加・削除）・カスタムカテゴリ管理（追加・削除）・「データと書き出し」（書き出し・取り込みの取り消し・復元・全削除。mywork#425 第2弾）・
  * 「データの流れ」（何が外に出るかの表）をタブで切り替える。
+ * mywork#1680 ⑨ KUP14: 口座と自分のカテゴリの「名前を変える」（今ある PUT を呼ぶだけ。表は変えない。KU19）／
+ *   タブは 3列2行・「+ 口座を追加」を1行に・口座の「JPY」はやめる（KU25）。
  */
 
 "use client";
@@ -15,6 +17,50 @@ import { DataFlowTable } from "./DataFlowTable";
 import { DataPanel } from "./DataPanel";
 import { AiConnectionPanel } from "./AiConnectionPanel";
 import { apiErrorMessage, errorMessage } from "@/lib/errors/api-error";
+
+/**
+ * 行の中で名前を変える小さな欄（口座・カテゴリで共通）。
+ * 別の画面やダイアログにせず、その行だけを入力欄に替える（押す回数を増やさないため）。
+ * 保存は親が PUT を呼ぶ。失敗したら欄を残し、エラーは親の欄に出す。
+ */
+function RenameRow({ label, initial, onSave, onCancel }: {
+  label: string;
+  initial: string;
+  onSave: (name: string) => Promise<boolean>;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  return (
+    <form
+      className="flex w-full items-center gap-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setSaving(true);
+        const ok = await onSave(name.trim());
+        if (!ok) setSaving(false);
+      }}
+    >
+      <input
+        aria-label={label}
+        value={name}
+        autoFocus
+        onChange={(e) => setName(e.target.value)}
+        className="min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2 text-base"
+      />
+      <button type="button" onClick={onCancel} className="shrink-0 rounded-lg px-2 text-sm text-gray-600 hover:bg-gray-50">
+        やめる
+      </button>
+      <button
+        type="submit"
+        disabled={saving || !name.trim()}
+        className="shrink-0 rounded-lg bg-blue-600 px-3 text-sm font-medium text-white disabled:opacity-50"
+      >
+        保存
+      </button>
+    </form>
+  );
+}
 
 type Tab = "accounts" | "categories" | "data" | "data-flow" | "ai";
 const TAB_LABELS: Record<Tab, string> = {
@@ -87,6 +133,27 @@ export function SettingsView() {
     }
   }
 
+  /** 口座の名前を変える（PUT /api/v1/accounts/:id。成功で true） */
+  const [renamingAcc, setRenamingAcc] = useState<string | null>(null);
+  async function handleRenameAccount(id: string, name: string): Promise<boolean> {
+    setAccError(null);
+    if (!name) { setAccError("口座名を入れてください"); return false; }
+    try {
+      const res = await fetch(`/api/v1/accounts/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      if (!res.ok) throw new Error(await apiErrorMessage(res, "名前を変えられませんでした"));
+      setRenamingAcc(null);
+      await fetchAccounts();
+      return true;
+    } catch (e) {
+      setAccError(errorMessage(e, "不明なエラー"));
+      return false;
+    }
+  }
+
   async function handleDeleteAccount(id: string) {
     if (!confirm("この口座を削除しますか？（関連する収支がある場合は削除できません）")) return;
     try {
@@ -146,6 +213,27 @@ export function SettingsView() {
     }
   }
 
+  /** 自分のカテゴリの名前を変える（PUT /api/v1/categories/:id。デフォルトは API が 403） */
+  const [renamingCat, setRenamingCat] = useState<string | null>(null);
+  async function handleRenameCategory(id: string, name: string): Promise<boolean> {
+    setCatError(null);
+    if (!name) { setCatError("カテゴリ名を入れてください"); return false; }
+    try {
+      const res = await fetch(`/api/v1/categories/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      if (!res.ok) throw new Error(await apiErrorMessage(res, "名前を変えられませんでした"));
+      setRenamingCat(null);
+      await fetchCategories();
+      return true;
+    } catch (e) {
+      setCatError(errorMessage(e, "不明なエラー"));
+      return false;
+    }
+  }
+
   async function handleDeleteCategory(id: string) {
     if (!confirm("このカテゴリを削除しますか？")) return;
     try {
@@ -174,13 +262,13 @@ export function SettingsView() {
       </div>
 
       {/* タブ */}
-      {/* スマホ幅（375px）では1行に入らず、横スクロールだと右のタブが隠れるので2列に並べる */}
-      <div className="grid grid-cols-2 border-b border-gray-200 sm:flex">
+      {/* スマホ幅（375px）では1行に入らず、横スクロールだと右のタブが隠れるので 3列2行に並べる（前は 2列3行。KU25） */}
+      <div className="grid grid-cols-3 border-b border-gray-200 sm:flex">
         {(["accounts", "categories", "data", "data-flow", "ai"] as Tab[]).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
-            className={`whitespace-nowrap px-4 py-2.5 text-sm font-medium border-b-2 transition-colors sm:px-5 ${
+            className={`px-1 py-2 text-[13px] leading-tight font-medium border-b-2 transition-colors sm:whitespace-nowrap sm:px-5 sm:py-2.5 sm:text-sm ${
               tab === t
                 ? "border-blue-500 text-blue-600"
                 : "border-transparent text-gray-500 hover:text-gray-700"
@@ -203,13 +291,13 @@ export function SettingsView() {
       {/* ─── 口座管理タブ ─────────────────────────────────── */}
       {tab === "accounts" && (
         <div className="space-y-4">
-          <div className="flex justify-between items-center">
+          <div className="flex justify-between items-center gap-3">
             <p className="text-sm text-gray-500">
               現金・クレカ・銀行口座を登録します
             </p>
             <button
               onClick={() => setShowAccForm(true)}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+              className="shrink-0 whitespace-nowrap rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
             >
               + 口座を追加
             </button>
@@ -286,21 +374,44 @@ export function SettingsView() {
               {accounts.map((acc) => (
                 <li
                   key={acc.id}
-                  className="flex items-center justify-between rounded-xl border border-gray-200 bg-white px-4 py-3"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-4 py-3"
+                  data-testid="account-row"
                 >
-                  <div>
-                    <p className="text-sm font-medium text-gray-900">{acc.name}</p>
-                    <p className="text-xs text-gray-500">
-                      {ACCOUNT_TYPES.find((t) => t.value === acc.type)?.label ?? acc.type}
-                      {" · "}{acc.currency}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => handleDeleteAccount(acc.id)}
-                    className="text-gray-500 hover:text-red-500 transition-colors text-sm"
-                  >
-                    削除
-                  </button>
+                  {renamingAcc === acc.id ? (
+                    <RenameRow
+                      label={`${acc.name} の新しい名前`}
+                      initial={acc.name}
+                      onSave={(name) => handleRenameAccount(acc.id, name)}
+                      onCancel={() => setRenamingAcc(null)}
+                    />
+                  ) : (
+                    <>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-gray-900">{acc.name}</p>
+                        <p className="text-xs text-gray-500">
+                          {ACCOUNT_TYPES.find((t) => t.value === acc.type)?.label ?? acc.type}
+                          {/* 円の口座しか作れないので「JPY」は出さない（KU25）。円以外のときだけ通貨を出す */}
+                          {acc.currency && acc.currency !== "JPY" ? ` · ${acc.currency}` : ""}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center">
+                        <button
+                          onClick={() => setRenamingAcc(acc.id)}
+                          className="rounded-lg px-2 text-sm text-blue-600 hover:bg-blue-50"
+                          aria-label={`名前を変える: ${acc.name}`}
+                        >
+                          名前を変える
+                        </button>
+                        <button
+                          onClick={() => handleDeleteAccount(acc.id)}
+                          className="rounded-lg px-2 text-gray-500 hover:text-red-500 transition-colors text-sm"
+                          aria-label={`削除: ${acc.name}`}
+                        >
+                          削除
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
@@ -311,13 +422,13 @@ export function SettingsView() {
       {/* ─── カテゴリ管理タブ ──────────────────────────────── */}
       {tab === "categories" && (
         <div className="space-y-4">
-          <div className="flex justify-between items-center">
+          <div className="flex justify-between items-center gap-3">
             <p className="text-sm text-gray-500">
-              カスタムカテゴリを追加できます。デフォルトカテゴリは削除できません。
+              カスタムカテゴリを追加・名前の変更ができます。デフォルトカテゴリは変えられません。
             </p>
             <button
               onClick={() => setShowCatForm(true)}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+              className="shrink-0 whitespace-nowrap rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
             >
               + カテゴリを追加
             </button>
@@ -422,27 +533,49 @@ export function SettingsView() {
                       {cats.map((cat) => (
                         <li
                           key={cat.id}
-                          className="flex items-center justify-between rounded-xl border border-gray-200 bg-white px-4 py-2.5"
+                          className="flex items-center justify-between gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5"
+                          data-testid="category-row"
                         >
-                          <div className="flex items-center gap-3">
-                            <span
-                              className="h-3 w-3 rounded-full"
-                              style={{ backgroundColor: cat.color ?? "#D3D3D3" }}
+                          {renamingCat === cat.id ? (
+                            <RenameRow
+                              label={`${cat.name} の新しい名前`}
+                              initial={cat.name}
+                              onSave={(name) => handleRenameCategory(cat.id, name)}
+                              onCancel={() => setRenamingCat(null)}
                             />
-                            <span className="text-sm text-gray-900">{cat.name}</span>
-                            {cat.is_default && (
-                              <span className="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-500">
-                                デフォルト
-                              </span>
-                            )}
-                          </div>
-                          {!cat.is_default && (
-                            <button
-                              onClick={() => handleDeleteCategory(cat.id)}
-                              className="text-gray-500 hover:text-red-500 transition-colors text-sm"
-                            >
-                              削除
-                            </button>
+                          ) : (
+                            <>
+                              <div className="flex min-w-0 items-center gap-3">
+                                <span
+                                  className="h-3 w-3 shrink-0 rounded-full"
+                                  style={{ backgroundColor: cat.color ?? "#D3D3D3" }}
+                                />
+                                <span className="text-sm text-gray-900">{cat.name}</span>
+                                {cat.is_default && (
+                                  <span className="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-500">
+                                    デフォルト
+                                  </span>
+                                )}
+                              </div>
+                              {!cat.is_default && (
+                                <div className="flex shrink-0 items-center">
+                                  <button
+                                    onClick={() => setRenamingCat(cat.id)}
+                                    className="rounded-lg px-2 text-sm text-blue-600 hover:bg-blue-50"
+                                    aria-label={`名前を変える: ${cat.name}`}
+                                  >
+                                    名前を変える
+                                  </button>
+                                  <button
+                                    onClick={() => handleDeleteCategory(cat.id)}
+                                    className="rounded-lg px-2 text-gray-500 hover:text-red-500 transition-colors text-sm"
+                                    aria-label={`削除: ${cat.name}`}
+                                  >
+                                    削除
+                                  </button>
+                                </div>
+                              )}
+                            </>
                           )}
                         </li>
                       ))}

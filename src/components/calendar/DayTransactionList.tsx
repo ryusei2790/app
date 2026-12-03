@@ -6,11 +6,13 @@
  *   - KUP3: 行を押すと、その場で「取引を直す」（中身入りのフォーム。中に「この取引を消す」）
  *   - KUP2: 「×」は 44px・読み上げの名前つき。押すと行を隠して「消しました。元に戻す」を明細の上に出し、数秒後にサーバーで消す。
  *           モーダルを閉じたら待たずに消す（useUndoableDelete のアンマウント）
+ * mywork#1680 ⑨ KU11: 「＋収支を追加」は、明細の下に開くのをやめ、直すときと同じく明細の代わりに欄だけを出す。
+ *   保存の行は枠の下に貼り付ける（前は保存ボタンが上から 1108〜1243px で、画面 812px の外だった）
  */
 
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TransactionForm } from "@/components/transactions/TransactionForm";
 import { UndoToast } from "@/components/transactions/UndoToast";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
@@ -56,6 +58,13 @@ export function DayTransactionList({
   const [editing, setEditing] = useState<TransactionWithRelations | null>(null);
   const undoable = useUndoableDelete<TransactionWithRelations>(onDelete);
   const transactions = allTransactions.filter((t) => !undoable.hiddenIds.has(t.id));
+  // 欄に切り替えたら、送れる枠（ダイアログ）をいちばん上に戻す（下まで送ったまま切り替わると、欄の途中から見えるため）。
+  // 欄の見出しではなくダイアログの上端に戻すのは、日付の見出しと「閉じる」も見えるようにするため
+  const topRef = useRef<HTMLDivElement>(null);
+  const formOpen = showForm || editing !== null;
+  useEffect(() => {
+    if (formOpen) topRef.current?.closest<HTMLElement>('[data-slot="dialog-content"]')?.scrollTo({ top: 0 });
+  }, [formOpen]);
 
   const totalExpense = transactions
     .filter((t) => t.type === "expense")
@@ -73,10 +82,11 @@ export function DayTransactionList({
   // 直している間は、明細の代わりに直すフォームだけを出す（モーダルの中で縦に長くならないように）
   if (editing) {
     return (
-      <div className="space-y-3">
+      <div className="space-y-3" ref={topRef}>
         <p className="text-sm font-bold text-gray-900">取引を直す</p>
         <TransactionForm
           key={editing.id}
+          stickyActions
           defaultDate={date}
           initial={toFormValues(editing)}
           editNote={editNoteFor(editing.source)}
@@ -90,6 +100,21 @@ export function DayTransactionList({
             setEditing(null);
           }}
           onCancel={() => setEditing(null)}
+        />
+      </div>
+    );
+  }
+
+  // 足すときも、明細の代わりに欄だけを出す（KU11）
+  if (showForm) {
+    return (
+      <div className="space-y-3" ref={topRef}>
+        <p className="text-sm font-bold text-gray-900">収支を追加</p>
+        <TransactionForm
+          stickyActions
+          defaultDate={date}
+          onSubmit={handleAdd}
+          onCancel={() => setShowForm(false)}
         />
       </div>
     );
@@ -150,6 +175,8 @@ export function DayTransactionList({
                       {transactionLabel(tx)}
                     </span>
                     <span className="block text-xs text-gray-500">
+                      {/* メモが名前のとき、カテゴリが見えなかった（KU31）→ 下の行に「カテゴリ · 口座」 */}
+                      {tx.note && <span data-testid="day-tx-category">{tx.category?.name ?? "未分類"} · </span>}
                       {tx.account?.name}
                       <SourceTag source={tx.source} />
                     </span>
@@ -182,22 +209,14 @@ export function DayTransactionList({
         </p>
       )}
 
-      {/* 追加フォーム or 追加ボタン */}
-      {showForm ? (
-        <TransactionForm
-          defaultDate={date}
-          onSubmit={handleAdd}
-          onCancel={() => setShowForm(false)}
-        />
-      ) : (
-        <button
-          type="button"
-          onClick={() => setShowForm(true)}
-          className="w-full rounded-lg border-2 border-dashed border-gray-200 py-3 text-sm text-gray-500 hover:border-blue-300 hover:text-blue-500 transition-colors"
-        >
-          + 収支を追加
-        </button>
-      )}
+      {/* 追加ボタン（押すと明細の代わりに欄だけを出す。KU11） */}
+      <button
+        type="button"
+        onClick={() => setShowForm(true)}
+        className="w-full rounded-lg border-2 border-dashed border-gray-200 py-3 text-sm text-gray-500 hover:border-blue-300 hover:text-blue-500 transition-colors"
+      >
+        + 収支を追加
+      </button>
     </div>
   );
 }

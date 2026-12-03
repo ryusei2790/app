@@ -3,6 +3,7 @@
  * @description サインアップ（新規登録）ページ。
  * 登録後は確認メールを送信し、メール確認後にログイン可能になる。
  * ?next=（AI 接続の同意画面から来たとき。mywork#882）があれば、確認後・登録後にそこへ戻す（中のパスだけ: lib/safe-next.ts）。
+ * エラーと入れる前の確かめは日本語（lib/auth/error-message.ts。mywork#1680 ⑨ KUP12・KU12）。
  */
 
 "use client";
@@ -12,6 +13,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { safeNextPath } from "@/lib/safe-next";
+import { authErrorMessage, checkAuthInput, SIGNUP_MIN_PASSWORD } from "@/lib/auth/error-message";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -30,6 +32,12 @@ export default function SignupPage() {
   async function handleSignup(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    // 空欄・短いパスワード・メールの形は、ブラウザの英語の吹き出しではなく日本語でフォームの上に出す
+    const invalid = checkAuthInput(email, password, "signup");
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
     setLoading(true);
 
     // Supabase のクライアントは押したときに作る（描画時に作ると、公開キーの無い環境で事前レンダリングが落ちる）
@@ -42,12 +50,8 @@ export default function SignupPage() {
     });
 
     if (error) {
-      // 本番は新規登録を止めている（本人専用）。英語のまま出さない（mywork#878）
-      setError(
-        /signup.*not allowed|signup_disabled/i.test(`${error.code ?? ""} ${error.message}`)
-          ? "いまは新規登録を受け付けていません。トップページから公開のお知らせを受け取れます"
-          : error.message
-      );
+      // 英語のまま出さない（本番は新規登録を止めている＝mywork#878 の文もここで出る）
+      setError(authErrorMessage(error));
       setLoading(false);
       return;
     }
@@ -96,10 +100,11 @@ export default function SignupPage() {
 
         <form
           onSubmit={handleSignup}
+          noValidate
           className="mt-8 space-y-4 rounded-xl bg-white p-8 shadow-sm"
         >
           {error && (
-            <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+            <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">
               {error}
             </div>
           )}
@@ -127,13 +132,13 @@ export default function SignupPage() {
               htmlFor="password"
               className="block text-sm font-medium text-gray-700"
             >
-              パスワード（6文字以上）
+              パスワード（{SIGNUP_MIN_PASSWORD}文字以上）
             </label>
             <input
               id="password"
               type="password"
               required
-              minLength={6}
+              minLength={SIGNUP_MIN_PASSWORD}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"

@@ -42,6 +42,11 @@ interface TransactionFormProps {
   editNote?: string | null;
   /** 開いたら金額の欄にカーソルを置く（手入力の「続けて入力」。KUP6） */
   focusAmount?: boolean;
+  /**
+   * 「キャンセル」「保存」の行を、送れる枠（ダイアログ）の下に貼り付ける。
+   * カレンダーの日から足すとき、欄が画面の下まで続いて保存ボタンが見えなかった（mywork#1680 ⑨ KU11）ため。
+   */
+  stickyActions?: boolean;
 }
 
 // 入力欄の文字は 16px（text-base）。16px 未満だと iPhone の Safari が欄を押したときに画面を拡大する（UX 調査 KU21）
@@ -58,6 +63,7 @@ export function TransactionForm({
   onDelete,
   editNote,
   focusAmount = false,
+  stickyActions = false,
 }: TransactionFormProps) {
   const editing = Boolean(initial && onUpdate);
   const { accounts, loading: accountsLoading, createAccount } = useAccounts();
@@ -253,8 +259,11 @@ export function TransactionForm({
         />
       </div>
 
-      {/* ボタン */}
-      <div className="flex gap-2 pt-2">
+      {/* ボタン（stickyActions のときは、送れる枠の下に白地で貼り付ける） */}
+      <div
+        className={`flex gap-2 pt-2 ${stickyActions ? "sticky bottom-0 z-10 -mx-1 bg-white px-1 pb-2 shadow-[0_-6px_8px_-6px_rgba(0,0,0,0.15)]" : ""}`}
+        data-testid="tx-form-actions"
+      >
         <button
           type="button"
           onClick={onCancel}

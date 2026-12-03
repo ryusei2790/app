@@ -174,6 +174,8 @@ test("W5 定期支出を 登録 → 一覧 → 編集 → 一時停止", async (
   await page.getByRole("button", { name: "+ 追加" }).click();
   await page.getByLabel("名前 *").fill("動画サブスク");
   await page.getByLabel("金額（円）*").fill("990");
+  // 周期は「くわしく」の中（mywork#1680 ⑨ KUP15。既定は毎月）
+  await page.getByText(/^くわしく/).click();
   await page.getByLabel("周期").selectOption("monthly");
   await page.getByLabel(/支払日/).selectOption("28");
   await page.getByLabel("口座 *").selectOption({ label: "財布" });

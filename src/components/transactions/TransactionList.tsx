@@ -180,9 +180,10 @@ export function TransactionList() {
               <tr className="border-b border-gray-100 bg-gray-50">
                 <th className="px-2 py-3 text-left font-medium text-gray-500 sm:px-4">日付</th>
                 <th className="w-full px-2 py-3 text-left font-medium text-gray-500 sm:w-auto sm:px-4">内容</th>
-                <th className="hidden px-4 py-3 text-left font-medium text-gray-500 md:table-cell">カテゴリ</th>
-                <th className="hidden px-4 py-3 text-left font-medium text-gray-500 md:table-cell">口座</th>
-                <th className="hidden px-3 py-3 text-left font-medium text-gray-500 sm:table-cell sm:px-4">種別</th>
+                {/* PC 幅で見出し・カテゴリ・口座・種別が2行に折れていた（KU34）→ この3列は折らない（内容の列が縮む） */}
+                <th className="hidden whitespace-nowrap px-4 py-3 text-left font-medium text-gray-500 md:table-cell">カテゴリ</th>
+                <th className="hidden whitespace-nowrap px-4 py-3 text-left font-medium text-gray-500 md:table-cell">口座</th>
+                <th className="hidden whitespace-nowrap px-3 py-3 text-left font-medium text-gray-500 sm:table-cell sm:px-4">種別</th>
                 <th className="px-2 py-3 text-right font-medium text-gray-500 sm:px-4">金額</th>
                 <th className="px-1 py-3 sm:px-2" />
               </tr>
@@ -232,9 +233,9 @@ export function TransactionList() {
                         </span>
                       </div>
                     </td>
-                    <td className="hidden px-4 py-3 text-gray-500 md:table-cell">{tx.category?.name ?? "未分類"}</td>
-                    <td className="hidden px-4 py-3 text-gray-500 md:table-cell">{tx.account?.name ?? "-"}</td>
-                    <td className="hidden px-3 py-3 sm:table-cell sm:px-4">
+                    <td className="hidden whitespace-nowrap px-4 py-3 text-gray-500 md:table-cell">{tx.category?.name ?? "未分類"}</td>
+                    <td className="hidden whitespace-nowrap px-4 py-3 text-gray-500 md:table-cell">{tx.account?.name ?? "-"}</td>
+                    <td className="hidden whitespace-nowrap px-3 py-3 sm:table-cell sm:px-4">
                       <div className="flex flex-wrap gap-1">
                         <SourceBadge source={tx.source} />
                         <KindBadge kind={tx.kind ?? "normal"} type={tx.type} />

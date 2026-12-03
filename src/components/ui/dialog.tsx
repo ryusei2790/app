@@ -72,7 +72,7 @@ function DialogContent({
           >
             <XIcon
             />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">閉じる</span>{/* 読み上げの名前は日本語（mywork#1680 ⑨ KUP14・KU23） */}
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Popup>

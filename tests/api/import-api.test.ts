@@ -17,6 +17,9 @@ import { adminSql, closeAdminSql, createTestUser, seedAccount, type TestUser } f
 import { prisma } from "@/lib/prisma";
 import * as imp from "@/app/api/v1/import/route";
 
+/** 登録時に最初から作られるカテゴリ「住居」「光熱」（mywork#1680 ⑨ KUP16）を除く条件。取り込みで増えた分だけを見るため */
+const NOT_INITIAL = "NOT (type = 'expense' AND name IN ('住居', '光熱'))";
+
 const HEADER = "金額,日付,メモ,カテゴリー名";
 const csv = (...lines: string[]) => [HEADER, ...lines].join("\n") + "\n";
 
@@ -214,7 +217,7 @@ describe("I9 カテゴリーは名前＋支出/収入で照合する", () => {
     await callImport(file, { accountId: account });
     await callImport(csv("-150,2026/09/05,,趣味"), { accountId: account });
     const own = await adminSql<{ name: string; type: string }>(
-      "SELECT name, type FROM categories WHERE user_id = $1 ORDER BY name, type",
+      `SELECT name, type FROM categories WHERE user_id = $1 AND ${NOT_INITIAL} ORDER BY name, type`,
       [user.id]
     );
     // 「その他（支出）」は共通カテゴリーにあるので作らない
@@ -233,7 +236,8 @@ describe("I10 preview は保存しない・commit は全部か無しか", () => 
     const r = await callImport(csv("-100,2026/09/01,,趣味", "-1,2099/01/01,,家賃"), { mode: "preview", accountId: "new" });
     expect(r.status).toBe(200);
     for (const table of ["transactions", "fixed_costs", "csv_imports", "categories"]) {
-      expect(await adminSql(`SELECT 1 FROM ${table} WHERE user_id = $1`, [user.id])).toHaveLength(0);
+      const extra = table === "categories" ? ` AND ${NOT_INITIAL}` : "";
+      expect(await adminSql(`SELECT 1 FROM ${table} WHERE user_id = $1${extra}`, [user.id])).toHaveLength(0);
     }
     expect(await adminSql("SELECT 1 FROM accounts WHERE user_id = $1", [user.id])).toHaveLength(1); // seedAccount の1つだけ
   });
@@ -251,7 +255,8 @@ describe("I10 preview は保存しない・commit は全部か無しか", () => 
       const r = await callImport(file, { accountId: account, scheduleKeys: [pv.body.data.future[0].key] });
       expect(r.status).toBe(500);
       for (const table of ["transactions", "fixed_costs", "csv_imports", "categories"]) {
-        expect(await adminSql(`SELECT 1 FROM ${table} WHERE user_id = $1`, [user.id])).toHaveLength(0);
+        const extra = table === "categories" ? ` AND ${NOT_INITIAL}` : "";
+        expect(await adminSql(`SELECT 1 FROM ${table} WHERE user_id = $1${extra}`, [user.id])).toHaveLength(0);
       }
     } finally {
       await adminSql("DROP TRIGGER IF EXISTS test_fail_fixed_cost ON fixed_costs");

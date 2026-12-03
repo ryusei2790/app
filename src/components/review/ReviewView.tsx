@@ -49,7 +49,8 @@ function ItemLine({ item }: { item: Item }) {
   return (
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0">
-        <p className="truncate text-sm text-gray-900">
+        {/* メモが長いときも「…」で切らず2行まで出す（KU27） */}
+        <p className="line-clamp-2 break-words text-sm text-gray-900">
           <span className="mr-2 tabular-nums text-gray-500">{shortDate(item.date)}</span>
           {item.note ?? item.category_name ?? "未分類"}
         </p>
@@ -137,15 +138,16 @@ export function ReviewView({ initialMonth }: { initialMonth?: string }) {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-        <button onClick={() => setMonth(shiftMonthKey(month, -1))} className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm hover:bg-gray-50">
+      {/* 前月・見出し・翌月を1行に（前は 375px で「翌月 →」だけ次の行に落ちた。mywork#1680 ⑨ KUP14・KU27） */}
+      <div className="flex items-center justify-between gap-2 sm:justify-start sm:gap-3">
+        <button onClick={() => setMonth(shiftMonthKey(month, -1))} className="shrink-0 whitespace-nowrap rounded-lg border border-gray-200 px-3 py-1.5 text-sm hover:bg-gray-50">
           ← 前月
         </button>
-        <h1 className="text-lg font-bold text-gray-900 sm:text-xl">
-          {y}年{m}月 要確認
+        <h1 className="flex min-w-0 items-center gap-1 text-base font-bold text-gray-900 sm:text-xl">
+          <span className="whitespace-nowrap">{y}年{m}月 要確認</span>
+          <HelpLink section="review" />
         </h1>
-        <HelpLink section="review" />
-        <button onClick={() => setMonth(shiftMonthKey(month, 1))} className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm hover:bg-gray-50">
+        <button onClick={() => setMonth(shiftMonthKey(month, 1))} className="shrink-0 whitespace-nowrap rounded-lg border border-gray-200 px-3 py-1.5 text-sm hover:bg-gray-50">
           翌月 →
         </button>
       </div>
@@ -209,16 +211,17 @@ export function ReviewView({ initialMonth }: { initialMonth?: string }) {
               <div key={item.id} className={card} data-testid="unassigned-item">
                 <ItemLine item={item} />
                 <p className="mt-2 text-xs text-amber-700">{item.reason}</p>
+                {/* 選ぶ欄は行の残りの幅いっぱい（前は 76×26px で「選択…」が切れた。KU27） */}
                 <label className="mt-2 flex items-center gap-2 text-xs text-gray-700">
-                  カテゴリーを選ぶ
+                  <span className="shrink-0">カテゴリーを選ぶ</span>
                   <select
                     aria-label="カテゴリーを選ぶ"
                     disabled={busy === item.id}
                     defaultValue=""
                     onChange={(e) => e.target.value && update(item.id, { category_id: e.target.value })}
-                    className="rounded border border-gray-300 px-2 py-1 text-sm"
+                    className="min-w-0 flex-1 rounded-lg border border-gray-300 px-2 py-1 text-sm"
                   >
-                    <option value="">選択…</option>
+                    <option value="">選んでください</option>
                     {categories.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}

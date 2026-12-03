@@ -230,7 +230,8 @@ describe("X2 完全形式 JSON", () => {
     const b = JSON.parse(text);
     expect(b).toMatchObject({ format: "kakebo-full", version: 1 });
     expect(b.counts).toEqual({
-      accounts: 1, categories: 1, fixed_costs: 1, csv_imports: 1, transactions: 6, receipts: 1, budget_frames: 1, budget_rules: 1,
+      // categories: seedFull の1つ＋登録時に最初から作られる「住居」「光熱」の2つ（mywork#1680 ⑨ KUP16）
+      accounts: 1, categories: 3, fixed_costs: 1, csv_imports: 1, transactions: 6, receipts: 1, budget_frames: 1, budget_rules: 1,
       closing_reports: 2, monthly_goals: 2,
     });
     const txs = b.data.transactions as Array<Record<string, unknown>>;
@@ -353,6 +354,25 @@ describe("X3 復元", () => {
     expect(frames.map((f) => f.name)).toEqual(["食費"]);
   });
 
+  it("登録しただけの帳簿（最初のカテゴリ「住居」「光熱」だけ）も「空」とみなし、復元後はバックアップと同じになる（KUP16）", async () => {
+    const src = await newUser("x3-initial-src");
+    await seedFull(src.id, "元");
+    // バックアップには最初の2つが無い形（2026-12-03 より前に作った帳簿・名前を変えた人と同じ）
+    await adminSql("DELETE FROM categories WHERE user_id = $1 AND name IN ('住居', '光熱')", [src.id]);
+    as(src);
+    const backup = await fullJson();
+
+    const me = await newUser("x3-initial");
+    const initial = await adminSql<{ name: string }>("SELECT name FROM categories WHERE user_id = $1 ORDER BY name", [me.id]);
+    expect(initial.map((c) => c.name)).toEqual(["住居", "光熱"].sort());
+    // 他人のバックアップは同じ id で 409 になるので、src の帳簿を先に空にする
+    as(src);
+    await deleteAll({ confirm: "削除" });
+    as(me);
+    expect((await restore(backup)).status).toBe(200);
+    expect(withoutStamp(await fullJson())).toEqual(withoutStamp(backup));
+  });
+
   it("他人のバックアップ（同じ id の行が他人の帳簿にある）は 409 で、どちらの帳簿も変わらない", async () => {
     const owner = await newUser("x3-owner");
     const thief = await newUser("x3-thief");
@@ -361,10 +381,12 @@ describe("X3 復元", () => {
     const backup = await fullJson();
     const ownerBefore = await countAll(owner.id);
     as(thief);
+    // 登録しただけの帳簿（最初のカテゴリ「住居」「光熱」だけがある。KUP16）。失敗したら、この形のまま残る
+    const thiefBefore = await countAll(thief.id);
     const res = await restore(backup);
     expect(res.status).toBe(409);
     expect(await countAll(owner.id)).toEqual(ownerBefore);
-    expect(Object.values(await countAll(thief.id)).every((n) => n === 0)).toBe(true);
+    expect(await countAll(thief.id)).toEqual(thiefBefore);
   });
 
   it("形が不正な JSON・参照先の無い行は 422 で、途中まで入ることはない", async () => {
@@ -381,9 +403,10 @@ describe("X3 復元", () => {
     backup.data.accounts = [];
     backup.counts.accounts = 0;
     as(me);
+    const meBefore = await countAll(me.id); // 最初のカテゴリ2つだけ（KUP16）
     const res = await restore(backup);
     expect(res.status).toBe(422);
-    expect(Object.values(await countAll(me.id)).every((n) => n === 0)).toBe(true);
+    expect(await countAll(me.id)).toEqual(meBefore);
   });
 
   it("4MB を超える本文は 413", async () => {
@@ -418,7 +441,8 @@ describe("X4 全削除", () => {
     const res = await deleteAll({ confirm: "削除" });
     expect(res.status).toBe(200);
     expect((await readJson(res)).data.deleted).toMatchObject({
-      transactions: 6, accounts: 1, categories: 1, receipts: 1, closing_reports: 2, monthly_goals: 2,
+      // categories: seedFull の1つ＋最初の「住居」「光熱」（KUP16）
+      transactions: 6, accounts: 1, categories: 3, receipts: 1, closing_reports: 2, monthly_goals: 2,
     });
     expect(Object.values(await countAll(me.id)).every((n) => n === 0)).toBe(true);
     expect(await countAll(other.id)).toEqual(otherBefore);
