@@ -56,15 +56,14 @@ test("K1 口座 0 の人が手入力の画面のまま口座を作って最初�
   await shot(page, "k1-2-account-created");
 
   await page.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(page.getByText("保存しました。")).toBeVisible();
+  await expect(page.getByText("¥598 を未分類で保存しました（支出）")).toBeVisible();
 
   const txs = await listTx(page);
   expect(txs).toHaveLength(1);
   expect(Number(txs[0].amount)).toBe(598);
   expect(txs[0].account.name).toBe("財布（現金）");
 
-  // 「続けて入力」: 口座が1つなので最初から選ばれている
-  await page.getByRole("button", { name: "続けて入力" }).click();
+  // 保存の後はそのまま次の1件（mywork#1680 ⑤）: 作った口座が選ばれたまま
   await expect(page.getByLabel("口座 *").locator("option:checked")).toHaveText("財布（現金）");
 });
 

@@ -6,6 +6,9 @@
  *   - KUP1: 口座が 0 ならその場で「財布（現金）」を作れる（AccountField）。口座が1つなら自動で選ぶ。
  *           足りない欄はブラウザの吹き出しではなく、日本語でフォームの上に出す
  *   - KUP3: initial と onUpdate を渡すと「直す」画面になる（中身入りで開き、PUT で保存。onDelete で「消す」も中に置く）
+ * mywork#1680 ⑤ KUP6:
+ *   - 金額をいちばん上に（数字のキーボード・大きめの文字）。入力欄の文字は全部 16px
+ *   - initial だけ（onUpdate なし）を渡すと、新しく足す画面を中身入りで開く（手入力の「続けて入力」で前の口座・カテゴリを残す）
  */
 
 "use client";
@@ -37,10 +40,13 @@ interface TransactionFormProps {
   onDelete?: () => void;
   /** 直す画面の上に出す一言（レシート・定期の取引など。editNoteFor） */
   editNote?: string | null;
+  /** 開いたら金額の欄にカーソルを置く（手入力の「続けて入力」。KUP6） */
+  focusAmount?: boolean;
 }
 
+// 入力欄の文字は 16px（text-base）。16px 未満だと iPhone の Safari が欄を押したときに画面を拡大する（UX 調査 KU21）
 const INPUT =
-  "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500";
+  "w-full rounded-lg border border-gray-300 px-3 py-2 text-base focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500";
 const LABEL = "block text-sm font-medium text-gray-700 mb-1";
 
 export function TransactionForm({
@@ -51,6 +57,7 @@ export function TransactionForm({
   onUpdate,
   onDelete,
   editNote,
+  focusAmount = false,
 }: TransactionFormProps) {
   const editing = Boolean(initial && onUpdate);
   const { accounts, loading: accountsLoading, createAccount } = useAccounts();
@@ -114,6 +121,27 @@ export function TransactionForm({
       )}
       {editing && editNote && <p className="rounded-lg bg-gray-50 p-3 text-xs text-gray-600">{editNote}</p>}
 
+      {/* 金額（いちばん打つ欄なので、いちばん上。数字のキーボード。KUP6・KU24・KU22） */}
+      <div>
+        <label htmlFor="tx-amount" className={LABEL}>
+          金額（円）
+        </label>
+        <input
+          id="tx-amount"
+          type="number"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          min="1"
+          step="1"
+          value={amount}
+          onChange={(e) => setAmount(e.target.value)}
+          placeholder="1500"
+          // 続けて入力するときは金額の欄から打てるように（押した直後に描くので、スマホでもキーボードが出る）
+          autoFocus={focusAmount}
+          className={INPUT.replace("text-base", "text-lg font-semibold")}
+        />
+      </div>
+
       {/* 収入 / 支出 切替 */}
       <div className="flex rounded-lg border border-gray-200 overflow-hidden">
         <button
@@ -150,7 +178,7 @@ export function TransactionForm({
           id="tx-kind"
           value={kind}
           onChange={(e) => changeKind(e.target.value as TransactionKind)}
-          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className={INPUT}
         >
           {TRANSACTION_KINDS.map((k) => (
             <option key={k} value={k}>
@@ -172,25 +200,7 @@ export function TransactionForm({
           value={date}
           onChange={(e) => setDate(e.target.value)}
           required
-          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-        />
-      </div>
-
-      {/* 金額 */}
-      <div>
-        <label htmlFor="tx-amount" className="block text-sm font-medium text-gray-700 mb-1">
-          金額（円）
-        </label>
-        <input
-          id="tx-amount"
-          type="number"
-          inputMode="numeric"
-          min="1"
-          step="1"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          placeholder="1500"
-          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className={INPUT}
         />
       </div>
 
@@ -203,7 +213,7 @@ export function TransactionForm({
           id="tx-category"
           value={categoryId}
           onChange={(e) => setCategoryId(e.target.value)}
-          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className={INPUT}
         >
           <option value="">未分類</option>
           {categories.map((cat) => (
@@ -238,7 +248,7 @@ export function TransactionForm({
           value={note}
           onChange={(e) => setNote(e.target.value)}
           placeholder="コンビニ、電車など"
-          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className={INPUT}
         />
       </div>
 
@@ -247,14 +257,14 @@ export function TransactionForm({
         <button
           type="button"
           onClick={onCancel}
-          className="flex-1 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          className="min-h-11 flex-1 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
         >
           キャンセル
         </button>
         <button
           type="submit"
           disabled={loading}
-          className="flex-1 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+          className="min-h-11 flex-1 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
         >
           {loading ? "保存中..." : "保存"}
         </button>
