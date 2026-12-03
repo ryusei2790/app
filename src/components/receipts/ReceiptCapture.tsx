@@ -30,6 +30,8 @@ function hasConsent(): boolean {
 export interface ParseResult {
   draft: ReceiptDraft;
   model: string;
+  /** 送った（縮小した）写真。確認画面で読み取り結果と見比べるためだけに、この端末の中で見せる（保存も再送もしない。KUP7） */
+  image?: Blob;
 }
 
 interface Props {
@@ -71,7 +73,7 @@ export function ReceiptCapture({ usage, onParsed }: Props) {
       const res = await fetch("/api/v1/receipts/parse", { method: "POST", body: form, signal: ac.signal });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error?.message ?? "読み取りに失敗しました");
-      onParsed({ draft: json.data.draft, model: json.data.model });
+      onParsed({ draft: json.data.draft, model: json.data.model, image: small });
     } catch (e) {
       if (ac.signal.aborted) setError("読み取りをやめました（回数は減っていません）。");
       else setError(errorMessage(e, "読み取りに失敗しました"));
