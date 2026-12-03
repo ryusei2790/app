@@ -2,12 +2,19 @@
  * @file components/calendar/DayTransactionList.tsx
  * @description 日付クリック時に表示するモーダルの中身。
  * その日のトランザクション一覧と新規追加フォームを表示する。
+ * mywork#1680 ③:
+ *   - KUP3: 行を押すと、その場で「取引を直す」（中身入りのフォーム。中に「この取引を消す」）
+ *   - KUP2: 「×」は 44px・読み上げの名前つき。押すと行を隠して「消しました。元に戻す」を明細の上に出し、数秒後にサーバーで消す。
+ *           モーダルを閉じたら待たずに消す（useUndoableDelete のアンマウント）
  */
 
 "use client";
 
 import { useState } from "react";
 import { TransactionForm } from "@/components/transactions/TransactionForm";
+import { UndoToast } from "@/components/transactions/UndoToast";
+import { useUndoableDelete } from "@/hooks/useUndoableDelete";
+import { editNoteFor, toFormValues, transactionLabel, type TransactionUpdateBody } from "@/lib/transactions/edit";
 import type { TransactionWithRelations } from "@/types/database";
 import type { CreateTransactionRequest } from "@/types/api";
 
@@ -15,6 +22,7 @@ interface DayTransactionListProps {
   date: string; // "YYYY-MM-DD"
   transactions: TransactionWithRelations[];
   onAdd: (data: CreateTransactionRequest) => Promise<boolean>;
+  onUpdate: (id: string, data: TransactionUpdateBody) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
 }
 
@@ -23,13 +31,31 @@ function formatAmount(amount: number): string {
   return `¥${Math.floor(amount).toLocaleString("ja-JP")}`;
 }
 
+/** 取り込み元のバッジ（手入力は出さない） */
+function SourceTag({ source }: { source: TransactionWithRelations["source"] }) {
+  const map: Partial<Record<TransactionWithRelations["source"], [string, string]>> = {
+    csv: ["CSV", "bg-blue-100 text-blue-600"],
+    auto: ["定期", "bg-purple-100 text-purple-600"],
+    receipt: ["レシート", "bg-amber-100 text-amber-700"],
+    // 利用者の AI エージェントが /api/mcp で記録したもの（mywork#882）
+    api: ["AI", "bg-violet-100 text-violet-700"],
+  };
+  const tag = map[source];
+  if (!tag) return null;
+  return <span className={`ml-1 rounded px-1 py-0.5 ${tag[1]}`}>{tag[0]}</span>;
+}
+
 export function DayTransactionList({
   date,
-  transactions,
+  transactions: allTransactions,
   onAdd,
+  onUpdate,
   onDelete,
 }: DayTransactionListProps) {
   const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState<TransactionWithRelations | null>(null);
+  const undoable = useUndoableDelete<TransactionWithRelations>(onDelete);
+  const transactions = allTransactions.filter((t) => !undoable.hiddenIds.has(t.id));
 
   const totalExpense = transactions
     .filter((t) => t.type === "expense")
@@ -42,6 +68,31 @@ export function DayTransactionList({
     const ok = await onAdd(data);
     if (ok) setShowForm(false);
     return ok;
+  }
+
+  // 直している間は、明細の代わりに直すフォームだけを出す（モーダルの中で縦に長くならないように）
+  if (editing) {
+    return (
+      <div className="space-y-3">
+        <p className="text-sm font-bold text-gray-900">取引を直す</p>
+        <TransactionForm
+          key={editing.id}
+          defaultDate={date}
+          initial={toFormValues(editing)}
+          editNote={editNoteFor(editing.source)}
+          onUpdate={async (body) => {
+            const ok = await onUpdate(editing.id, body);
+            if (ok) setEditing(null);
+            return ok;
+          }}
+          onDelete={() => {
+            undoable.request(editing);
+            setEditing(null);
+          }}
+          onCancel={() => setEditing(null)}
+        />
+      </div>
+    );
   }
 
   return (
@@ -61,67 +112,67 @@ export function DayTransactionList({
         </div>
       </div>
 
+      {undoable.pending && (
+        <UndoToast
+          inline
+          label={`${transactionLabel(undoable.pending)} ${undoable.pending.type === "expense" ? "−" : "+"}${formatAmount(Number(undoable.pending.amount))}`}
+          onUndo={undoable.undo}
+        />
+      )}
+      {undoable.error && (
+        <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">
+          {undoable.error}
+        </p>
+      )}
+
       {/* トランザクション一覧 */}
       {transactions.length > 0 ? (
         <ul className="divide-y divide-gray-100">
           {transactions.map((tx) => (
-            <li key={tx.id} className="flex items-center justify-between py-3">
-              <div className="flex items-center gap-3">
-                {/* カテゴリカラードット */}
+            <li key={tx.id} className="flex items-center justify-between gap-1 py-1" data-testid="day-tx-row">
+              {/* 行を押すと直す（KUP3） */}
+              <button
+                type="button"
+                onClick={() => setEditing(tx)}
+                aria-label={`直す: ${transactionLabel(tx)}`}
+                className="flex min-h-11 min-w-0 flex-1 items-center justify-between gap-3 rounded-lg py-2 text-left hover:bg-gray-50"
+              >
+                <span className="flex min-w-0 items-center gap-3">
+                  {/* カテゴリカラードット */}
+                  <span
+                    className="h-3 w-3 rounded-full shrink-0"
+                    style={{
+                      backgroundColor: tx.category?.color ?? "#D3D3D3",
+                    }}
+                  />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium text-gray-900">
+                      {transactionLabel(tx)}
+                    </span>
+                    <span className="block text-xs text-gray-500">
+                      {tx.account?.name}
+                      <SourceTag source={tx.source} />
+                    </span>
+                  </span>
+                </span>
                 <span
-                  className="h-3 w-3 rounded-full shrink-0"
-                  style={{
-                    backgroundColor: tx.category?.color ?? "#D3D3D3",
-                  }}
-                />
-                <div>
-                  <div className="text-sm font-medium text-gray-900">
-                    {tx.note ?? tx.category?.name ?? "未分類"}
-                  </div>
-                  <div className="text-xs text-gray-500">
-                    {tx.account?.name}
-                    {tx.source === "csv" && (
-                      <span className="ml-1 rounded bg-blue-100 px-1 py-0.5 text-blue-600">
-                        CSV
-                      </span>
-                    )}
-                    {tx.source === "auto" && (
-                      <span className="ml-1 rounded bg-purple-100 px-1 py-0.5 text-purple-600">
-                        定期
-                      </span>
-                    )}
-                    {tx.source === "receipt" && (
-                      <span className="ml-1 rounded bg-amber-100 px-1 py-0.5 text-amber-700">
-                        レシート
-                      </span>
-                    )}
-                    {tx.source === "api" && (
-                      // 利用者の AI エージェントが /api/mcp で記録したもの（mywork#882）
-                      <span className="ml-1 rounded bg-violet-100 px-1 py-0.5 text-violet-700">
-                        AI
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <span
-                  className={`text-sm font-medium ${
+                  className={`shrink-0 text-sm font-medium ${
                     tx.type === "expense" ? "text-red-500" : "text-green-600"
                   }`}
                 >
                   {tx.type === "expense" ? "-" : "+"}
                   {formatAmount(Number(tx.amount))}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => onDelete(tx.id)}
-                  className="text-xs text-gray-400 hover:text-red-500 transition-colors"
-                  title="削除"
-                >
-                  ×
-                </button>
-              </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => undoable.request(tx)}
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-xl leading-none text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600"
+                aria-label={`削除: ${transactionLabel(tx)}`}
+                title="削除"
+              >
+                ×
+              </button>
             </li>
           ))}
         </ul>

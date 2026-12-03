@@ -35,7 +35,7 @@ const RAW: Feature[] = [
   { id: "chat", label: "チャット", icon: "💬", href: "/chat", shell: true, description: "このチャット。機能を探して拡張機能に足す・要望を送る" },
   { id: "settings", label: "設定", icon: "⚙️", href: "/settings", shell: true, description: "口座・カテゴリー・書き出し（CSV・スプレッドシート）・アカウント" },
   { id: "home", label: "カレンダー", icon: "📅", href: "/calendar", description: "日ごとの収支をカレンダーで見る。日付を押すとその日の取引を見て追加できる" },
-  { id: "transactions", label: "収支一覧", icon: "📋", href: "/transactions", description: "取引の一覧。検索・編集・削除" },
+  { id: "transactions", label: "収支一覧", icon: "📋", href: "/transactions", description: "取引の一覧。行を押して直す・×で消す（元に戻せる）" },
   { id: "dashboard", label: "ダッシュボード", icon: "📊", href: "/dashboard", description: "月ごとの収入・支出・カテゴリー別の内訳をグラフで見る" },
   { id: "ask", label: "質問して集計", icon: "🔎", href: "/ask", description: "「今月の食費は？」「先月の支出の内訳」「直近3か月の外食を月別で」のように聞くと、決まったルールで読んで画面と同じ定義で計算する。AI には送らない" },
   { id: "review", label: "要確認", icon: "🔍", href: "/review", description: "カテゴリー未設定など確認が要る取引をまとめて直す" },

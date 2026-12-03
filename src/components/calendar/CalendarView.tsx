@@ -37,7 +37,7 @@ export function CalendarView() {
   const [month, setMonth] = useState(today.getMonth() + 1);
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
 
-  const { transactions, loading, error, refetch, createTransaction, deleteTransaction } =
+  const { transactions, loading, error, refetch, createTransaction, updateTransaction, deleteTransaction } =
     useTransactions({ year, month });
 
   // カレンダーグリッドを構築（前月末・当月・翌月頭を含む最大42マス）
@@ -246,6 +246,7 @@ export function CalendarView() {
               date={selectedDate}
               transactions={selectedTransactions}
               onAdd={createTransaction}
+              onUpdate={updateTransaction}
               onDelete={deleteTransaction}
             />
           )}

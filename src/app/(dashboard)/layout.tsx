@@ -13,6 +13,7 @@ import { MobileNav } from "@/components/layout/MobileNav";
 import { MobileTabBar } from "@/components/layout/MobileTabBar";
 import { OfflineNotice } from "@/components/pwa/OfflineNotice";
 import { FixedCostGenerateTrigger } from "@/components/layout/FixedCostGenerateTrigger";
+import { PendingDeleteFlusher } from "@/components/layout/PendingDeleteFlusher";
 import { menuForUser } from "@/lib/menu/menu-for-user";
 
 export default async function DashboardLayout({
@@ -46,6 +47,7 @@ export default async function DashboardLayout({
       <MobileTabBar menu={menu} />
       {/* 定期支出の展開：画面を開いたとき今日までの分を作る（本命は毎日の定期実行） */}
       <FixedCostGenerateTrigger />
+      <PendingDeleteFlusher />
     </div>
   );
 }
