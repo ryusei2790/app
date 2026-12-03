@@ -13,6 +13,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useAccounts } from "@/hooks/useAccounts";
+import { AccountField } from "@/components/transactions/AccountField";
+import { pickAccountId } from "@/lib/transactions/edit";
 import { useCategories } from "@/hooks/useCategories";
 import type { ReceiptDraft } from "@/lib/receipt/schema";
 import { matchCategoryId } from "@/lib/receipt/categories";
@@ -27,7 +29,7 @@ interface Props {
 }
 
 export function ReceiptReview({ draft, model, onSaved, onRetake }: Props) {
-  const { accounts, loading: accountsLoading } = useAccounts();
+  const { accounts, loading: accountsLoading, createAccount } = useAccounts();
   const { categories } = useCategories("expense");
   const [merchant, setMerchant] = useState(draft.merchant ?? "");
   const [date, setDate] = useState(draft.date ?? "");
@@ -48,7 +50,8 @@ export function ReceiptReview({ draft, model, onSaved, onRetake }: Props) {
   const taxNote = taxNoteOf(draft);
 
   // 口座が1つだけなら最初から選んでおく（よくある「財布」だけの人の手間を減らす）
-  const account = accountId || (accounts.length === 1 ? accounts[0].id : "");
+  // 口座が 0 の人は口座の欄でその場で「財布（現金）」を作れる（mywork#1680 KUP1。手入力と同じ AccountField）
+  const account = pickAccountId(accountId, accounts);
 
   if (draft.status === "unsupported") {
     return (
@@ -121,13 +124,17 @@ export function ReceiptReview({ draft, model, onSaved, onRetake }: Props) {
           <input id="rc-total" type="number" inputMode="numeric" min="1" step="1" className={input} value={total} onChange={(e) => setTotal(e.target.value)} />
           {taxNote && <p className="mt-1 text-xs text-gray-600" aria-label="消費税の確認">{taxNote}</p>}
         </div>
-        <div>
-          <label htmlFor="rc-account" className={label}>口座</label>
-          <select id="rc-account" className={input} value={account} onChange={(e) => setAccountId(e.target.value)}>
-            <option value="">選択</option>
-            {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-          </select>
-        </div>
+        <AccountField
+          id="rc-account"
+          label="口座"
+          value={account}
+          onChange={setAccountId}
+          accounts={accounts}
+          loading={accountsLoading}
+          createAccount={createAccount}
+          selectClassName={input}
+          labelClassName={label}
+        />
         <div>
           <label htmlFor="rc-category" className={label}>カテゴリ（明細で未分類の分）</label>
           <select id="rc-category" className={input} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>

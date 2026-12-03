@@ -5,6 +5,9 @@
  * mywork#425 第1弾:
  *   - 合計行は GET /api/v1/summary の数字（ダッシュボードと同じ定義）。その場の足し算はしない（D9）
  *   - 種類のバッジ（返金／振替／借入・返済）。今日より後の行は「予定」の区切りで分け、合計に入っていないことを示す
+ * mywork#1680 ③:
+ *   - KUP3: 行を押すと「取引を直す」が中身入りで開く（中に「この取引を消す」）
+ *   - KUP2: 「×」は 44px・読み上げの名前つき。押すと行を隠して「消しました。元に戻す」を出し、数秒後にサーバーで消す
  */
 
 "use client";
@@ -12,6 +15,10 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useTransactions } from "@/hooks/useTransactions";
+import { useUndoableDelete } from "@/hooks/useUndoableDelete";
+import { editNoteFor, toFormValues, transactionLabel } from "@/lib/transactions/edit";
+import type { TransactionWithRelations } from "@/types/database";
+import { UndoToast } from "./UndoToast";
 import { useAccounts } from "@/hooks/useAccounts";
 import { useCategories } from "@/hooks/useCategories";
 import { currentMonthKey, shiftMonthKey, useMonthlySummary } from "@/hooks/useDashboardSummary";
@@ -51,12 +58,17 @@ export function TransactionList() {
   const [filterType, setFilterType] = useState<"" | "income" | "expense">("");
   const [showAddDialog, setShowAddDialog] = useState(false);
 
-  const { transactions, loading, error, refetch, createTransaction, deleteTransaction } = useTransactions({
+  const [editing, setEditing] = useState<TransactionWithRelations | null>(null);
+
+  const { transactions: allTransactions, loading, error, refetch, createTransaction, updateTransaction, deleteTransaction } = useTransactions({
     year,
     month: monthNumber,
     ...(filterType ? { type: filterType } : {}),
   } as Parameters<typeof useTransactions>[0]);
   const { summary, refetch: refetchSummary } = useMonthlySummary(month);
+  // 「×」・「この取引を消す」は数秒待ってから消す（その間は隠すだけ。KUP2）
+  const undoable = useUndoableDelete<TransactionWithRelations>(deleteTransaction, refetchSummary);
+  const transactions = allTransactions.filter((t) => !undoable.hiddenIds.has(t.id));
 
   const { accounts } = useAccounts();
   const { categories } = useCategories();
@@ -146,6 +158,11 @@ export function TransactionList() {
       </div>
 
       {error && <ErrorNotice message={error} onRetry={refetch} />}
+      {undoable.error && (
+        <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">
+          {undoable.error}
+        </p>
+      )}
 
       {/* 収支テーブル */}
       {loading ? (
@@ -183,7 +200,12 @@ export function TransactionList() {
                       </td>
                     </tr>
                   ) : null,
-                  <tr key={tx.id} className={`transition-colors hover:bg-gray-50 ${scheduled ? "text-gray-400" : ""}`}>
+                  <tr
+                    key={tx.id}
+                    onClick={() => setEditing(tx)}
+                    data-testid="tx-row"
+                    className={`cursor-pointer transition-colors hover:bg-gray-50 ${scheduled ? "text-gray-400" : ""}`}
+                  >
                     <td className="whitespace-nowrap px-2 py-3 align-top text-gray-500 sm:px-4 sm:align-middle">
                       {new Date(tx.transaction_date).toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" })}
                     </td>
@@ -192,7 +214,14 @@ export function TransactionList() {
                         {tx.category?.color && (
                           <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: tx.category.color }} />
                         )}
-                        <span className={scheduled ? "text-gray-500" : "text-gray-900"}>{tx.note ?? tx.category?.name ?? "未分類"}</span>
+                        {/* 行のどこを押しても直す画面が開く（tr の onClick）。キーボード・読み上げ用にここをボタンにしておく */}
+                        <button
+                          type="button"
+                          aria-label={`直す: ${transactionLabel(tx)}`}
+                          className={`text-left ${scheduled ? "text-gray-500" : "text-gray-900"}`}
+                        >
+                          {transactionLabel(tx)}
+                        </button>
                       </div>
                       {/* スマホ幅: カテゴリ・口座・バッジは内容の下に（列を減らして文字が縦に割れないように） */}
                       <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-gray-400 md:hidden">
@@ -219,11 +248,13 @@ export function TransactionList() {
                     </td>
                     <td className="px-1 py-3 text-right align-top sm:px-2 sm:align-middle">
                       <button
-                        onClick={async () => {
-                          await deleteTransaction(tx.id);
-                          refetchSummary();
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation(); // 行の「直す」を開かない
+                          undoable.request(tx);
                         }}
-                        className="text-gray-300 hover:text-red-500 transition-colors text-base leading-none"
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-xl leading-none text-gray-500 transition-colors hover:bg-red-50 hover:text-red-600"
+                        aria-label={`削除: ${transactionLabel(tx)}`}
                         title="削除"
                       >
                         ×
@@ -235,6 +266,43 @@ export function TransactionList() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {/* 取引を直す（行を押したとき。KUP3） */}
+      <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+        <DialogContent className="max-h-[90dvh] max-w-md overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>取引を直す</DialogTitle>
+          </DialogHeader>
+          {editing && (
+            <TransactionForm
+              key={editing.id}
+              defaultDate={editing.transaction_date}
+              initial={toFormValues(editing)}
+              editNote={editNoteFor(editing.source)}
+              onUpdate={async (body) => {
+                const ok = await updateTransaction(editing.id, body);
+                if (ok) {
+                  setEditing(null);
+                  refetchSummary();
+                }
+                return ok;
+              }}
+              onDelete={() => {
+                undoable.request(editing);
+                setEditing(null);
+              }}
+              onCancel={() => setEditing(null)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {undoable.pending && (
+        <UndoToast
+          label={`${transactionLabel(undoable.pending)} ${undoable.pending.type === "expense" ? "−" : "+"}${formatAmount(Number(undoable.pending.amount))}`}
+          onUndo={undoable.undo}
+        />
       )}
 
       {/* 収支追加ダイアログ */}

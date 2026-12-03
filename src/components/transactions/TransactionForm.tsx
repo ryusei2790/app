@@ -1,8 +1,11 @@
 /**
  * @file components/transactions/TransactionForm.tsx
- * @description 収支手動入力フォーム。
- * カレンダーの日付クリック時のモーダル内で使う。
- * 金額・種別・種類（通常／返金／振替／借入・返済）・カテゴリ・口座・メモを入力して API に POST する。
+ * @description 収支の入力フォーム（手入力・カレンダーの日・収支一覧の追加、と取引を直す画面で共通）。
+ * 金額・種別・種類（通常／返金／振替／借入・返済）・カテゴリ・口座・メモ。
+ * mywork#1680 ③:
+ *   - KUP1: 口座が 0 ならその場で「財布（現金）」を作れる（AccountField）。口座が1つなら自動で選ぶ。
+ *           足りない欄はブラウザの吹き出しではなく、日本語でフォームの上に出す
+ *   - KUP3: initial と onUpdate を渡すと「直す」画面になる（中身入りで開き、PUT で保存。onDelete で「消す」も中に置く）
  */
 
 "use client";
@@ -11,24 +14,49 @@ import { useState } from "react";
 import { useAccounts } from "@/hooks/useAccounts";
 import { useCategories } from "@/hooks/useCategories";
 import { KIND_HELP, KIND_LABELS, TRANSACTION_KINDS, type TransactionKind } from "@/lib/aggregate/definitions";
+import {
+  pickAccountId,
+  toUpdateBody,
+  validateForm,
+  type TransactionFormValues,
+  type TransactionUpdateBody,
+} from "@/lib/transactions/edit";
+import { AccountField } from "./AccountField";
 import type { CreateTransactionRequest } from "@/types/api";
 
 interface TransactionFormProps {
   /** フォームのデフォルト日付（カレンダーでクリックした日） */
   defaultDate: string;
-  onSubmit: (data: CreateTransactionRequest) => Promise<boolean>;
+  /** 新しく足すとき */
+  onSubmit?: (data: CreateTransactionRequest) => Promise<boolean>;
   onCancel: () => void;
+  /** 直すとき: 今の中身（toFormValues）と保存先 */
+  initial?: TransactionFormValues;
+  onUpdate?: (body: TransactionUpdateBody) => Promise<boolean>;
+  /** 直すとき: 「この取引を消す」（押すと親が閉じて「元に戻す」付きで消す） */
+  onDelete?: () => void;
+  /** 直す画面の上に出す一言（レシート・定期の取引など。editNoteFor） */
+  editNote?: string | null;
 }
+
+const INPUT =
+  "w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500";
+const LABEL = "block text-sm font-medium text-gray-700 mb-1";
 
 export function TransactionForm({
   defaultDate,
   onSubmit,
   onCancel,
+  initial,
+  onUpdate,
+  onDelete,
+  editNote,
 }: TransactionFormProps) {
-  const { accounts } = useAccounts();
-  const [type, setType] = useState<"income" | "expense">("expense");
+  const editing = Boolean(initial && onUpdate);
+  const { accounts, loading: accountsLoading, createAccount } = useAccounts();
+  const [type, setType] = useState<"income" | "expense">(initial?.type ?? "expense");
   // 種類（mywork#425）。返金は「戻ってきたお金」なので向きは収入に固定し、カテゴリーは元の支出のものを選ぶ
-  const [kind, setKind] = useState<TransactionKind>("normal");
+  const [kind, setKind] = useState<TransactionKind>(initial?.kind ?? "normal");
   const { categories } = useCategories(kind === "refund" ? "expense" : type);
 
   function changeKind(next: TransactionKind) {
@@ -36,46 +64,55 @@ export function TransactionForm({
     if (next === "refund") setType("income");
   }
 
-  const [amount, setAmount] = useState("");
-  const [categoryId, setCategoryId] = useState("");
-  const [accountId, setAccountId] = useState("");
-  const [note, setNote] = useState("");
-  const [date, setDate] = useState(defaultDate);
+  const [amount, setAmount] = useState(initial?.amount ?? "");
+  const [categoryId, setCategoryId] = useState(initial?.categoryId ?? "");
+  const [accountId, setAccountId] = useState(initial?.accountId ?? "");
+  const [note, setNote] = useState(initial?.note ?? "");
+  const [date, setDate] = useState(initial?.date ?? defaultDate);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // 口座が1つだけなら最初から選んでおく（レシートの確認と揃える。KU09）
+  const account = pickAccountId(accountId, accounts);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
 
-    if (!amount || !accountId) {
-      setError("金額と口座は必須です");
+    const values: TransactionFormValues = { type, kind, amount, categoryId, accountId: account, note, date };
+    const problem = validateForm(values);
+    if (problem) {
+      setError(problem);
       return;
     }
 
     setLoading(true);
-    const success = await onSubmit({
-      amount: parseFloat(amount),
-      type,
-      kind,
-      category_id: categoryId || undefined,
-      account_id: accountId,
-      transaction_date: date,
-      note: note || undefined,
-      source: "manual",
-    });
+    const success =
+      editing && onUpdate
+        ? await onUpdate(toUpdateBody(values))
+        : await (onSubmit?.({
+            amount: Number(amount),
+            type,
+            kind,
+            category_id: categoryId || undefined,
+            account_id: account,
+            transaction_date: date,
+            note: note || undefined,
+            source: "manual",
+          }) ?? Promise.resolve(false));
 
     setLoading(false);
-    if (!success) setError("保存に失敗しました");
+    if (!success) setError(editing ? "直せませんでした。もう一度押してください" : "保存に失敗しました");
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} noValidate className="space-y-4">
       {error && (
-        <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+        <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">
           {error}
         </div>
       )}
+      {editing && editNote && <p className="rounded-lg bg-gray-50 p-3 text-xs text-gray-600">{editNote}</p>}
 
       {/* 収入 / 支出 切替 */}
       <div className="flex rounded-lg border border-gray-200 overflow-hidden">
@@ -147,11 +184,11 @@ export function TransactionForm({
         <input
           id="tx-amount"
           type="number"
+          inputMode="numeric"
           min="1"
           step="1"
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
-          required
           placeholder="1500"
           className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
         />
@@ -177,26 +214,18 @@ export function TransactionForm({
         </select>
       </div>
 
-      {/* 口座 */}
-      <div>
-        <label htmlFor="tx-account" className="block text-sm font-medium text-gray-700 mb-1">
-          口座 *
-        </label>
-        <select
-          id="tx-account"
-          value={accountId}
-          onChange={(e) => setAccountId(e.target.value)}
-          required
-          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-        >
-          <option value="">選択してください</option>
-          {accounts.map((acc) => (
-            <option key={acc.id} value={acc.id}>
-              {acc.name}
-            </option>
-          ))}
-        </select>
-      </div>
+      {/* 口座（0 ならその場で作る。KUP1） */}
+      <AccountField
+        id="tx-account"
+        label="口座 *"
+        value={account}
+        onChange={setAccountId}
+        accounts={accounts}
+        loading={accountsLoading}
+        createAccount={createAccount}
+        selectClassName={INPUT}
+        labelClassName={LABEL}
+      />
 
       {/* メモ */}
       <div>
@@ -230,6 +259,17 @@ export function TransactionForm({
           {loading ? "保存中..." : "保存"}
         </button>
       </div>
+
+      {/* 直す画面の中の「消す」（押すと閉じて「元に戻す」付きで消える。KUP2・KUP3） */}
+      {editing && onDelete && (
+        <button
+          type="button"
+          onClick={onDelete}
+          className="min-h-11 w-full rounded-lg border border-red-200 px-4 text-sm font-medium text-red-600 hover:bg-red-50"
+        >
+          この取引を消す
+        </button>
+      )}
     </form>
   );
 }
