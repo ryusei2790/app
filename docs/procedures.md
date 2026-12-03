@@ -99,3 +99,12 @@
 - **全員の AI 接続を止める（事故のとき）**: Supabase → Authentication → OAuth Server を Disable（新しい接続も既存のトークンの更新も止まる。発行済みのアクセストークンは最長1時間で切れる）。画面のログインには影響しない
 - **月次決算を Claude Code から行う**: `npx --yes tsx@4.23.15 scripts/mcp/connect.ts https://kakebo-omega.vercel.app <書き出す mcp-config.json>` → 出た URL を本人がブラウザで開いて「許可する」→ `claude -p "<決算の指示>" --mcp-config <json> --strict-mcp-config --allowedTools mcp__kakebo`。手順の全体は mywork の `dev/kakebo_next/docs/2026-10-28_MCPで月次決算をする手順.md`
 - ローカルで試す: `supabase start`（config.toml で OAuth Server・DCR は ON）→ アプリを 127.0.0.1:3000 で起動 → `scripts/mcp/demo.ts`（ダミーの10月を入れた利用者とトークンを作る）
+
+## 8. パスワードを忘れたときの再設定（mywork#1680 選ぶ点4、2026-12-03）
+- 入口: ログイン画面の「パスワードを忘れた方」→ /forgot-password → メールのリンク /reset-password?token=… → /login?reset=done。本体 `src/lib/auth/password-reset.ts`
+- 本番で動かすのに要る環境変数（Production・Sensitive。値はここに書かない）: `RESEND_API_KEY`（Resend の mail.frural.jp のキー。CompanyBrain と別のキーを作ると止めやすい）・`MAIL_FROM`（例 `カレンダー家計簿 <kakebo@mail.frural.jp>`）・`SUPABASE_SERVICE_ROLE_KEY`（Supabase kakebo → Project Settings → API keys の secret／service_role）。無いあいだは画面が「送れない」と案内し、ログインは今までどおり
+- 入れ方（本人。`!` で打つと値は画面に出ない）: `pbpaste | tr -d '\n' | vercel env add <名前> production --sensitive -Q ~/.vercel-personal`。入れたあとは小さな PR のマージで反映（1. の流れ）
+- Supabase の SMTP・リダイレクト URL・メールの文面の設定は使わない（変えなくてよい）。リンクの期限は Supabase の Email OTP の期限（既定1時間）
+- 反映後の確かめ: 本人のアドレスで「パスワードを忘れた方」→ メールが届く → リンクで新しいパスワード → ログイン（AI は本番のアカウントのパスワードを変えない）
+- 手元で通す: `npm test`（tests/unit/password-reset.test.ts）、`npm run test:db`（tests/api/password-reset-api.test.ts、本物のローカル Supabase で受付→リンク→新しいパスワードでログイン）、`npm run test:e2e`（tests/e2e/password-reset.spec.ts、375px、メールの設定なし）
+

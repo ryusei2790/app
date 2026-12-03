@@ -8,10 +8,10 @@
 
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { safeNextPath } from "@/lib/safe-next";
 
 export default function LoginPage() {
@@ -74,6 +74,10 @@ export default function LoginPage() {
           onSubmit={handleEmailLogin}
           className="mt-8 space-y-4 rounded-xl bg-white p-8 shadow-sm"
         >
+          <Suspense fallback={null}>
+            <ResetDoneNotice />
+          </Suspense>
+
           {error && (
             <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
               {error}
@@ -114,6 +118,12 @@ export default function LoginPage() {
               className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               placeholder="••••••••"
             />
+            {/* 忘れたときの入口（mywork#1680 選ぶ点4、KU13） */}
+            <div className="text-right">
+              <Link href="/forgot-password" className="inline-block py-2 text-sm text-blue-600 hover:underline">
+                パスワードを忘れた方
+              </Link>
+            </div>
           </div>
 
           <button
@@ -158,6 +168,19 @@ export default function LoginPage() {
           </p>
         </form>
       </div>
+    </div>
+  );
+}
+
+/**
+ * 再設定を終えて戻ってきたとき（/login?reset=done）の案内。
+ * useSearchParams は Suspense の中で使う決まりなので、この小さな部品だけを包む（ページ全体は包まない）。
+ */
+function ResetDoneNotice() {
+  if (useSearchParams().get("reset") !== "done") return null;
+  return (
+    <div role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">
+      パスワードを変えました。新しいパスワードでログインしてください。
     </div>
   );
 }

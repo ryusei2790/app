@@ -40,3 +40,20 @@
 - なぜ: 本人 app#42「小計の後に消費税を足すレシートで、小計の金額を登録してしまう可能性」。店ごとに方式を定義せず金額同士で決める。AI の tax_mode の取り違え（外税を内税・分からない）も金額で直る
 - 1円のずれ: 許さない（完全一致だけ）。税額は印字の丸め済みの値を読むので正しく読めれば必ず合う。ずれたら警告で確認へ（合計の欄は読めた合計のまま）
 - DB: 変更なし（migration 不要）
+
+## 2026-12-03 パスワードを忘れたときの再設定（mywork#1680 選ぶ点4、dev-6）
+- 何を: ログイン画面に「パスワードを忘れた方」。/forgot-password（メールを入れる）→ メールのリンク /reset-password?token=…（新しいパスワードを2回）→ /login?reset=done。API `POST /api/auth/password-reset/request`・`/confirm`（本体 `src/lib/auth/password-reset.ts`）
+- なぜ: UX 調査 KU13「パスワードを忘れた入口が無い（本番も）」。本人 12/2 13:31「全部押しで」・12/3「全部推しでやりたい…」＝選ぶ点4 A（メールの設定は公式 LINE の課 #999 と同じ時に1回で）
+- 決めたこと:
+  - Supabase の resetPasswordForEmail（Supabase がメールを送る）は使わない。使うと本番の認証の設定（SMTP・リダイレクト URL・文面）を変えることになり、本番は「Require current password when updating」が ON（運用手順書 7.）で、再設定の画面から updateUser を呼ぶと今のパスワードを求められうる。ブラウザの PKCE のリンクは頼んだブラウザでしか開けない（ホーム画面のアプリで頼んでメールから開くと失敗）
+  - 代わりに Supabase には `admin.generateLink({type:"recovery"})` で合言葉（hashed_token）だけを作らせ（メールは送らない）、メールは CompanyBrain（#999）と同じ Resend・mail.frural.jp で送る。確定はサーバーで `verifyOtp` → `admin.updateUserById`。確かめに出来たセッションは閉じる（ほかの端末・AI との接続はそのまま）
+  - 要る環境変数（サーバーだけ）: `RESEND_API_KEY`・`MAIL_FROM`・`SUPABASE_SERVICE_ROLE_KEY`。どれかが無いあいだは受付が 503（`mail_not_configured`）で、画面は「いまはメールでの再設定を受け付けていません（メールは送っていません）」。嘘の「送りました」は出さない。送信の失敗は 502
+  - ⚠ `SUPABASE_SERVICE_ROLE_KEY` は RLS を通らない鍵。このアプリで初めて本番に入れる。使うのは再設定の2か所だけ（合言葉を作る・パスワードを書く）
+  - 登録が無いメールでも同じ 200（「登録されているアドレスなら送りました」）。回数の上限（同じメール 1時間3回・同じ IP 10回）は登録の有無を見る前に数える
+  - リンクの origin は本番固定（https://kakebo-omega.vercel.app）。Host を偽ったリンクを送らせない
+  - 確定ではログインさせない（ブラウザのパスワード保存に新しい値を入れてもらうため）。合言葉は読んだらアドレス欄から消す。新しいパスワードは 8〜72 文字
+- DB の変更なし。Supabase の本番の認証の設定は触っていない
+- 「何が外に出るか」の表（DATA_FLOW）に「パスワードを忘れたとき → Resend」の行を足した（S13 が api.resend.com を見つけて落ちたため）。本番の URL はこのアプリ自身なので S13 の対象外に
+- 結果: 単体 497（496 pass・1 skip。tests/unit/password-reset.test.ts 10件を追加）、DB/API 299/300（tests/api/password-reset-api.test.ts 5件を追加＝本物のローカル GoTrue で受付→リンク→新しいパスワードでログイン・古いのは不可・2回目は不可・登録なしは同じ 200 でメールなし。落ちた1本は R5＝ローカル DB に別ブランチの表が残っているため。前から・範囲外）、E2E 32/32（tests/e2e/password-reset.spec.ts 4件を追加、375px、メールの設定なし）、tsc OK・eslint は前からの warning 2件だけ。ローカル Supabase＋偽の Resend で 375px の通し（写真 docs/pr/1680-password-reset/）
+- 本番の環境変数（名前だけ、12/03）に SUPABASE_SERVICE_ROLE_KEY・RESEND_API_KEY・MAIL_FROM はどれも無い＝本番では「送れない」案内だけが出る。届くようにするのは本人の手（#1680 のコメント）
+
