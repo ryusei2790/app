@@ -211,6 +211,15 @@ export const DATA_FLOW: readonly DataFlowRow[] = [
     hosts: [],
   },
   {
+    // mywork#1680 選ぶ点4。メールの設定（RESEND_API_KEY など）が無いあいだは何も送らない
+    operation: "パスワードを忘れたとき（押したときだけ）",
+    leaves: "メールアドレスと、再設定のリンク（1時間以内に1回だけ使える）。家計簿の中身は送らない",
+    via: "Vercel の関数 → Resend（メールの送信サービス）→ 本人のメール",
+    storedAt: "Resend の送信記録（宛先・件名・本文）。家計簿のデータベースには何も足さない",
+    externalAi: "—",
+    hosts: ["api.resend.com"],
+  },
+  {
     operation: "画面の表示・取引の読み書き",
     leaves: "セッションの Cookie、取引の中身",
     via: "Vercel の関数（東京 hnd1）→ Supabase（東京、本人の行だけ読める RLS）",
