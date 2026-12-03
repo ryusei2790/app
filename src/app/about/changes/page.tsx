@@ -29,7 +29,7 @@ export default function ChangesPage() {
           ))}
         </ul>
         <p className="mt-2 text-xs text-gray-600">
-          どこに何が送られるかの一覧は、ログイン後の <Link href="/settings" className="text-blue-600 hover:underline">設定</Link> →「データの流れ」にあります。数字の数え方は <Link href={DEFINITIONS_PATH} className="text-blue-600 hover:underline">数字の定義</Link>。
+          どこに何が送られるかの一覧は、ログイン後の <Link href="/settings" className="text-blue-600 underline underline-offset-2">設定</Link> →「データの流れ」にあります。数字の数え方は <Link href={DEFINITIONS_PATH} className="text-blue-600 underline underline-offset-2">数字の定義</Link>。
         </p>
       </section>
 

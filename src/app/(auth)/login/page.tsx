@@ -120,7 +120,7 @@ export default function LoginPage() {
             />
             {/* 忘れたときの入口（mywork#1680 選ぶ点4、KU13） */}
             <div className="text-right">
-              <Link href="/forgot-password" className="inline-block py-2 text-sm text-blue-600 hover:underline">
+              <Link href="/forgot-password" className="inline-flex items-center py-2 text-sm text-blue-600 hover:underline">
                 パスワードを忘れた方
               </Link>
             </div>
@@ -161,7 +161,7 @@ export default function LoginPage() {
                 e.preventDefault();
                 router.push(`/signup?next=${encodeURIComponent(nextPath())}`);
               }}
-              className="text-blue-600 hover:underline"
+              className="text-blue-600 underline underline-offset-2"
             >
               新規登録
             </Link>

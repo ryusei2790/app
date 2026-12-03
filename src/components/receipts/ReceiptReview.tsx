@@ -243,7 +243,7 @@ export function ReceiptReview({ draft, model, imageUrl = null, onSaved, onRetake
                   type="button"
                   aria-label={`${i + 1}行目（${it.name || "品名なし"}）を消す`}
                   onClick={() => change(removeItem(items, it.key))}
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg text-gray-400 hover:bg-red-50 hover:text-red-600"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg text-gray-500 hover:bg-red-50 hover:text-red-600"
                 >
                   ×
                 </button>

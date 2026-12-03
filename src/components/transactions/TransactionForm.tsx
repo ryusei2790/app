@@ -113,7 +113,8 @@ export function TransactionForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-4">
+    // スマホ幅は欄の間を 12px に（mywork#1680 ⑧ で欄が 44px になった分。開いたときに保存ボタンが見えている高さを保つ）
+    <form onSubmit={handleSubmit} noValidate className="space-y-3 sm:space-y-4">
       {error && (
         <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">
           {error}
@@ -150,7 +151,7 @@ export function TransactionForm({
           disabled={kind === "refund"}
           className={`flex-1 py-2 text-sm font-medium transition-colors disabled:opacity-40 ${
             type === "expense"
-              ? "bg-red-500 text-white"
+              ? "bg-red-600 text-white"
               : "bg-white text-gray-600 hover:bg-gray-50"
           }`}
         >

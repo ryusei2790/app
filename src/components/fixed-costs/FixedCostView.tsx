@@ -338,7 +338,7 @@ export function FixedCostView() {
             </p>
           </div>
           <div className="rounded-xl bg-green-50 border border-green-100 px-4 py-3">
-            <p className="text-xs font-medium text-green-600">月あたりの固定収入</p>
+            <p className="text-xs font-medium text-green-700">月あたりの固定収入</p>
             <p className="mt-1 text-xl font-bold text-green-700">{formatAmount(totals.monthly_income_total)}</p>
           </div>
           {fixedCosts.some((fc) => fc.currency === "USD") && (
@@ -662,7 +662,7 @@ export function FixedCostView() {
           ))}
         </div>
       ) : fixedCosts.length === 0 ? (
-        <div className="py-12 text-center text-sm text-gray-400">
+        <div className="py-12 text-center text-sm text-gray-500">
           定期の収入・支出が登録されていません。「+ 追加」から給料・仕送り・家賃・サブスクを登録できます
         </div>
       ) : (
@@ -683,7 +683,7 @@ export function FixedCostView() {
                   />
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-gray-900 truncate">
-                      {fc.type === "income" && <span className="mr-1 text-green-600">[収入]</span>}
+                      {fc.type === "income" && <span className="mr-1 text-green-700">[収入]</span>}
                       {fc.is_subscription && (
                         <span className="mr-1 rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-medium text-purple-700">サブスク</span>
                       )}
@@ -732,7 +732,7 @@ export function FixedCostView() {
                 <button
                   type="button"
                   onClick={() => handleDelete(fc)}
-                  className="text-gray-400 hover:text-red-500"
+                  className="text-gray-500 hover:text-red-500"
                   aria-label={`${fc.name}を削除`}
                 >
                   削除

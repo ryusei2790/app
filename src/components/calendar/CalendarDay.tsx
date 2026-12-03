@@ -75,7 +75,7 @@ export function CalendarDay({
       <span
         className={`
           inline-flex h-6 w-6 items-center justify-center rounded-full text-sm font-medium
-          ${isToday ? "bg-blue-500 text-white" : isCurrentMonth ? "text-gray-900" : "text-gray-400"}
+          ${isToday ? "bg-blue-500 text-white" : isCurrentMonth ? "text-gray-900" : "text-gray-500"}
         `}
       >
         {day}
@@ -84,12 +84,12 @@ export function CalendarDay({
       {/* 収支サマリー */}
       <div className="mt-1 space-y-0.5">
         {totalExpense > 0 && (
-          <div className="truncate text-[11px] font-medium tabular-nums tracking-tight text-red-500 sm:text-xs" data-testid="calendar-day-expense">
+          <div className="truncate text-[11px] font-medium tabular-nums tracking-tight text-red-600 sm:text-xs" data-testid="calendar-day-expense">
             {compactYen(totalExpense)}
           </div>
         )}
         {totalIncome > 0 && (
-          <div className="truncate text-[11px] font-medium tabular-nums tracking-tight text-green-600 sm:text-xs" data-testid="calendar-day-income">
+          <div className="truncate text-[11px] font-medium tabular-nums tracking-tight text-green-700 sm:text-xs" data-testid="calendar-day-income">
             +{compactYen(totalIncome)}
           </div>
         )}

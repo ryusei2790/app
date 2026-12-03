@@ -39,7 +39,7 @@ export function NavList({ menu, onNavigate }: { menu: NavMenu; onNavigate?: () =
           <Item key={item.id} item={item} onNavigate={onNavigate} />
         ))}
       </ul>
-      <p className="mt-4 px-3 pb-1 text-xs font-semibold text-gray-400">拡張機能</p>
+      <p className="mt-4 px-3 pb-1 text-xs font-semibold text-gray-500">拡張機能</p>
       {menu.mine.length > 0 ? (
         <ul className="space-y-0.5" data-testid="my-menu">
           {menu.mine.map((item) => (
@@ -47,9 +47,9 @@ export function NavList({ menu, onNavigate }: { menu: NavMenu; onNavigate?: () =
           ))}
         </ul>
       ) : (
-        <p className="px-3 py-1 text-xs text-gray-400">💬 チャットで「〇〇ある？」と聞くか、下から追加できます</p>
+        <p className="px-3 py-1 text-xs text-gray-500">💬 チャットで「〇〇ある？」と聞くか、下から追加できます</p>
       )}
-      <Link href="/extensions" onClick={onNavigate} className="mt-1 block px-3 py-2 text-sm text-blue-600 hover:underline" data-testid="add-extension">
+      <Link href="/extensions" onClick={onNavigate} className="mt-1 flex items-center px-3 py-2 text-sm text-blue-600 hover:underline" data-testid="add-extension">
         ＋ 拡張機能を追加
       </Link>
     </>

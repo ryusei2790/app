@@ -151,7 +151,7 @@ export function ReviewView({ initialMonth }: { initialMonth?: string }) {
       </div>
       <p className="text-sm text-gray-600">
         機械的に挙げた候補です。直すかどうかは確かめてから決めてください。数字の意味は{" "}
-        <Link href={DEFINITIONS_PATH} className="text-blue-600 hover:underline">
+        <Link href={DEFINITIONS_PATH} className="text-blue-600 underline underline-offset-2">
           定義
         </Link>
         {" "}を見てください。
