@@ -110,7 +110,8 @@ export function ReceiptCapture({ usage, onParsed }: Props) {
       <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-3 text-sm text-gray-800">
         <p className="font-semibold">レシート読み取りについて</p>
         <ul className="list-disc pl-5 space-y-1">
-          <li>写真は読み取りのため AI の事業者（OpenRouter 経由で Google など、日本国外）に送られます。</li>
+          {/* 送り先は本番の実態（2026-10-20 から Anthropic に直接）に合わせる（mywork#1680 ⑨ KP4・KF5。文面は本人の OK 後） */}
+          <li>写真は読み取りのため AI の事業者（Anthropic、米国）に送られます。</li>
           <li>写真はこのアプリにも事業者にも保存されません。読み取った文字だけを、あなたが保存を押したときに記録します。</li>
           <li>{quotaLine(usage)}</li>
         </ul>

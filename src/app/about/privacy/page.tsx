@@ -1,6 +1,7 @@
 /**
  * @file app/about/privacy/page.tsx
  * @description プライバシー（事前登録と着地ページの計測、mywork#878）。ログイン前でも読める。
+ * 家計簿アプリの中で AI に送るものの節を足した（mywork#1680 ⑨ KP4・KF5。文面は本人の OK 後）。
  */
 
 export const metadata = { title: "プライバシー — カレンダー家計簿" };
@@ -24,6 +25,11 @@ export default function PrivacyPage() {
         <li>どの広告の説明が分かりやすかったかを比べるため（件数として集計します）</li>
       </ul>
       <p>メールアドレスを第三者に売ったり、広告目的で渡したりしません。</p>
+      <h2 className="text-base font-bold">家計簿アプリの中で AI に送るもの</h2>
+      <p>
+        レシートの写真（読み取りのためだけ。保存しません）、案内チャットに書いた文、決算の提案に使うその月のカテゴリーごとの合計。
+        送り先は Anthropic（米国）です。取引の明細・メモ・店名は送りません。
+      </p>
       <h2 className="text-base font-bold">クッキー</h2>
       <p>来た広告（kb_utm）とランダムな番号（kb_vid）をブラウザに30日間保存します。ブラウザの設定で消せます。</p>
       <h2 className="text-base font-bold">保存先</h2>
