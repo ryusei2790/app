@@ -34,6 +34,8 @@ describe("N2 下のタブ", () => {
   });
   it("375px に収まるよう「今月の決算」は「決算」と短くする", () => {
     expect(tabItems(fixed).find((t) => t.id === "closing")?.label).toBe("決算");
+    // mywork#1680 ⑦ KUP13: チャットは「案内」（画面へ案内する所だと分かる名前）
+    expect(tabItems(fixed).find((t) => t.id === "chat")?.label).toBe("案内");
     for (const t of tabItems(fixed)) expect([...t.label].length).toBeLessThanOrEqual(5);
   });
   it("どのタブも行き先の画面がある", () => {

@@ -27,12 +27,14 @@ export const HOME_ITEM: NavItem = { id: "start", href: HOME_PATH, label: "ホー
  * スマホの下のタブ（mywork#1238）。ホーム＋標準3つ＋チャットの5つで、どの画面からも1回で押せる。
  * 中身は固定（チャットで並べ替える拡張機能は上の「メニュー」に出す）。
  * 標準3つはカタログから取るので、名前・アイコンを変えたときにタブもそろう。
+ * チャットは「案内」と書く（mywork#1680 ⑦ KUP13。「チャット」だと家計の質問に答える所に見えたが、実際は画面へ案内する所）。
  */
 export function tabItems(fixed: NavItem[]): NavItem[] {
   const pick = (id: string) => fixed.find((i) => i.id === id);
   const closing = pick("closing");
   // 375px に5つ並べるので「今月の決算」は短く（1つ 75px）
-  const tabs = [HOME_ITEM, pick("manual"), pick("receipt"), closing && { ...closing, label: "決算" }, pick("chat")];
+  const chat = pick("chat");
+  const tabs = [HOME_ITEM, pick("manual"), pick("receipt"), closing && { ...closing, label: "決算" }, chat && { ...chat, label: "案内" }];
   return tabs.filter((t): t is NavItem => Boolean(t));
 }
 

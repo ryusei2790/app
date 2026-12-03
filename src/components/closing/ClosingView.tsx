@@ -6,6 +6,10 @@
  *   先月を決算すれば次の月は今月なので「今月の目標を決める」になる（加入したばかりの人が先月の数字から今月の目標を立てる使い方）。
  *   目標の候補（同じくらい・5%減・10%減）はサーバーが計算した数字をそのまま出す（AI には作らせない）。
  *
+ * mywork#1680 ⑦ KUP8: 今月を開いたら「今月の目標: まだ決めていません → 決める」を出す（候補は先月の支出から）。
+ *   今までは「決算する月」を先月に変えないと今月の目標の欄が出なかった。ホームの「決める」は ?goal=1 で開いた状態にする。
+ *   ?month=YYYY-MM はホームの「先月の決算がまだです」から、その月を選んだ状態で開くため。
+ *
  * 表示は react-markdown（生の HTML は描かない設定のまま。rehype-raw を足さない）＋ remark-gfm（表）。
  * AI の文章に HTML が混ざっても文字として出るだけなので、画面にスクリプトが入らない。リンクは描かずに文字だけにする。
  */
@@ -51,6 +55,15 @@ interface ClosingData {
   next_goal: GoalRow | null;
   can_set_next_goal: boolean;
   goal_suggestions: { label: string; amount: number }[];
+  /** 今月を開いたときだけ。今月の目標を決める欄の材料（KUP8） */
+  this_goal: {
+    month: string;
+    label: string;
+    from_month: string | null;
+    from_expense: number;
+    suggestions: { label: string; amount: number }[];
+    current: number | null;
+  } | null;
   closing_day: number | null;
   closing_date: string;
   after_closing: boolean;
@@ -81,8 +94,8 @@ async function fetchClosing(m: string | null): Promise<ClosingData> {
   return j.data;
 }
 
-export function ClosingView() {
-  const [month, setMonth] = useState<string | null>(null);
+export function ClosingView({ initialMonth = null, openGoal = false }: { initialMonth?: string | null; openGoal?: boolean } = {}) {
+  const [month, setMonth] = useState<string | null>(initialMonth);
   const [data, setData] = useState<ClosingData | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -191,6 +204,8 @@ export function ClosingView() {
         </div>
       )}
 
+      {data.this_goal && <ThisGoal key={data.month} data={data} goal={data.this_goal} initialOpen={openGoal} onSaved={() => load(data.month)} />}
+
       {!data.has_records && data.can_generate && (
         <p className="rounded-lg bg-gray-100 p-3 text-xs text-gray-600" data-testid="closing-no-records">
           この月の記録がまだありません。手入力・レシート・CSV 取り込みで記録すると決算できます。
@@ -245,7 +260,18 @@ export function ClosingView() {
         </div>
       )}
 
-      {data.can_set_next_goal && <GoalPanel key={data.month} data={data} onSaved={() => load(data.month)} />}
+      {data.can_set_next_goal && (
+        <GoalPanel
+          key={data.month}
+          title={`🎯 この結果から${data.next_label}の目標を決める`}
+          intro={`${monthLabel(data.month)}の支出は ${yen(data.expense)}。${monthLabel(data.next_month)}の支出の目標を選ぶか、金額を入れてください。`}
+          target={{ month: data.next_month, label: data.next_label }}
+          fromMonth={data.month}
+          suggestions={data.goal_suggestions}
+          current={data.next_goal?.expenseGoal ?? null}
+          onSaved={() => load(data.month)}
+        />
+      )}
 
       <Link href="/start" className="block text-center text-sm text-blue-600 hover:underline">
         ホームへ戻る
@@ -255,12 +281,81 @@ export function ClosingView() {
 }
 
 /**
- * 決算の結果から次の月の目標（支出）を決める（mywork#1238）。
+ * 今月の目標の入口（mywork#1680 ⑦ KUP8）。
+ * 目標が無ければ「今月の目標: まだ決めていません → 決める」の1行、あれば「今月の目標を変える」。押すと下に GoalPanel を開く。
+ * ホームの「決める」から来たとき（?goal=1）は開いた状態で出す（1手減らす）。
+ */
+function ThisGoal({
+  data,
+  goal,
+  initialOpen,
+  onSaved,
+}: {
+  data: ClosingData;
+  goal: NonNullable<ClosingData["this_goal"]>;
+  initialOpen: boolean;
+  onSaved: () => Promise<void>;
+}) {
+  const [open, setOpen] = useState(initialOpen);
+  const intro =
+    goal.from_month && goal.from_expense > 0
+      ? `先月（${monthLabel(goal.from_month)}）の支出は ${yen(goal.from_expense)}。今月の支出の目標を選ぶか、金額を入れてください。`
+      : "今月の支出の目標（円）を入れてください。";
+  return (
+    <div data-testid="closing-this-goal" className="space-y-2">
+      {!open && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          data-testid="closing-this-goal-open"
+          className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl bg-white px-3 text-left text-sm shadow-sm hover:bg-blue-50"
+        >
+          <span className="text-gray-700">{goal.current === null ? "🎯 今月の目標: まだ決めていません" : "🎯 今月の目標を変える"}</span>
+          <span className="shrink-0 font-medium text-blue-600">{goal.current === null ? "決める ›" : "変える ›"}</span>
+        </button>
+      )}
+      {open && (
+        <GoalPanel
+          title="🎯 今月の目標を決める"
+          intro={intro}
+          target={{ month: goal.month, label: goal.label }}
+          fromMonth={goal.from_month}
+          suggestions={goal.suggestions}
+          current={goal.current}
+          onSaved={onSaved}
+          note={data.goal ? null : "決めると、ホームとこの画面に目標と今日までに使った額が出ます。"}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * 決算の結果から次の月の目標（支出）を決める（mywork#1238）。今月の目標の欄（ThisGoal）でも同じものを使う（mywork#1680 ⑦）。
  * 候補ボタン（同じくらい・5%減・10%減）か手で金額を入れて保存する。決め直すと上書き、「目標を消す」で消せる。
  * key に月を入れて、月を切り替えたら入力欄を初期化する（effect で setState しないため）。保存後は読み直した値を表示し、入力欄も保存した額にそろえる。
  */
-function GoalPanel({ data, onSaved }: { data: ClosingData; onSaved: () => Promise<void> }) {
-  const current = data.next_goal?.expenseGoal ?? null;
+function GoalPanel({
+  title,
+  intro,
+  target,
+  fromMonth,
+  suggestions,
+  current,
+  onSaved,
+  note,
+}: {
+  title: string;
+  intro: string;
+  target: { month: string; label: string };
+  /** どの月の数字を見て決めたか（記録用。目標の月の前の月だけ） */
+  fromMonth: string | null;
+  suggestions: { label: string; amount: number }[];
+  current: number | null;
+  onSaved: () => Promise<void>;
+  /** 下に添える一言（無ければ出さない。省略時は「今月」の目標なら決算の画面に出ることを伝える） */
+  note?: string | null;
+}) {
   const [value, setValue] = useState(current === null ? "" : String(current));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -272,12 +367,12 @@ function GoalPanel({ data, onSaved }: { data: ClosingData; onSaved: () => Promis
       const r = await fetch("/api/v1/closing/goal", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ month: data.next_month, expense_goal: amount, from_month: data.month }),
+        body: JSON.stringify({ month: target.month, expense_goal: amount, from_month: fromMonth }),
       });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error?.message ?? "保存できませんでした");
       setValue(amount === null ? "" : String(amount));
-      setMsg({ ok: true, text: amount === null ? "目標を消しました" : `${monthLabel(data.next_month)}の目標を ${yen(amount)} にしました` });
+      setMsg({ ok: true, text: amount === null ? "目標を消しました" : `${monthLabel(target.month)}の目標を ${yen(amount)} にしました` });
       await onSaved();
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : "保存できませんでした" });
@@ -291,18 +386,16 @@ function GoalPanel({ data, onSaved }: { data: ClosingData; onSaved: () => Promis
 
   return (
     <section data-testid="closing-goal" className="space-y-3 rounded-xl border border-blue-200 bg-white p-4 shadow-sm">
-      <h3 className="text-base font-bold text-gray-900">🎯 この結果から{data.next_label}の目標を決める</h3>
-      <p className="text-xs text-gray-500">
-        {monthLabel(data.month)}の支出は {yen(data.expense)}。{monthLabel(data.next_month)}の支出の目標を選ぶか、金額を入れてください。
-      </p>
+      <h3 className="text-base font-bold text-gray-900">{title}</h3>
+      <p className="text-xs text-gray-500">{intro}</p>
       {current !== null && (
         <p className="text-sm text-gray-700" data-testid="closing-goal-current">
           いまの目標: <span className="font-bold">{yen(current)}</span>
         </p>
       )}
-      {data.goal_suggestions.length > 0 && (
+      {suggestions.length > 0 && (
         <div className="grid grid-cols-3 gap-2">
-          {data.goal_suggestions.map((g) => (
+          {suggestions.map((g) => (
             <button
               key={g.label}
               type="button"
@@ -325,7 +418,7 @@ function GoalPanel({ data, onSaved }: { data: ClosingData; onSaved: () => Promis
       >
         <input
           inputMode="numeric"
-          aria-label={`${data.next_label}の目標（円）`}
+          aria-label={`${target.label}の目標（円）`}
           placeholder="例: 120000"
           value={value}
           onChange={(e) => setValue(e.target.value)}
@@ -341,11 +434,9 @@ function GoalPanel({ data, onSaved }: { data: ClosingData; onSaved: () => Promis
         </button>
       )}
       {msg && <p className={`rounded-lg p-2 text-sm ${msg.ok ? "bg-green-50 text-green-800" : "bg-red-50 text-red-700"}`}>{msg.text}</p>}
-      {data.next_label === "今月" && (
-        <p className="text-xs text-gray-500">
-          今月の決算の画面に、この目標と今日までに使った額が出ます。
-        </p>
-      )}
+      {note === undefined
+        ? target.label === "今月" && <p className="text-xs text-gray-500">今月の決算の画面に、この目標と今日までに使った額が出ます。</p>
+        : note && <p className="text-xs text-gray-500">{note}</p>}
     </section>
   );
 }

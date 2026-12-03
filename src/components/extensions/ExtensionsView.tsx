@@ -2,10 +2,12 @@
  * @file components/extensions/ExtensionsView.tsx
  * @description 拡張機能の ON/OFF と並べ替え（mywork#1150）。保存は PUT /api/v1/menu（チャットの「元に戻す」と同じ口・同じ検査）。
  * OFF はメニューから外すだけで、データ・自動処理は消えない。
+ * mywork#1680 ⑦ KUP5: 「追加」した直後に「〇〇を追加しました 開く ›」を出す（今まではホームへ戻ってメニューから探していた）。
  */
 
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { LayoutItem } from "@/lib/menu/layout";
@@ -15,6 +17,7 @@ export interface ExtensionFeature {
   label: string;
   icon: string;
   description: string;
+  href: string;
 }
 
 export function ExtensionsView({ features }: { features: ExtensionFeature[] }) {
@@ -22,6 +25,8 @@ export function ExtensionsView({ features }: { features: ExtensionFeature[] }) {
   const [layout, setLayout] = useState<LayoutItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // 直前に追加した機能（「開く」を出す）。外したり別のを足したりしたら置き換わる
+  const [added, setAdded] = useState<ExtensionFeature | null>(null);
 
   useEffect(() => {
     fetch("/api/v1/menu")
@@ -30,14 +35,16 @@ export function ExtensionsView({ features }: { features: ExtensionFeature[] }) {
       .catch(() => setError("読み込めませんでした。時間をおいて開き直してください"));
   }, []);
 
-  async function save(next: LayoutItem[]) {
+  async function save(next: LayoutItem[], justAdded: ExtensionFeature | null = null) {
     setBusy(true);
     setError(null);
+    setAdded(null);
     const prev = layout;
     setLayout(next);
     try {
       const r = await fetch("/api/v1/menu", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ layout: next }) });
       if (!r.ok) throw new Error();
+      setAdded(justAdded);
       router.refresh();
     } catch {
       setLayout(prev);
@@ -67,6 +74,14 @@ export function ExtensionsView({ features }: { features: ExtensionFeature[] }) {
         <p className="mt-1 text-xs text-gray-500">メニューに出す機能を選びます。外してもデータや自動の記録は消えません。</p>
       </div>
       {error && <p className="rounded bg-red-50 p-2 text-sm text-red-700" role="alert">{error}</p>}
+      {added && (
+        <div role="status" data-testid="extensions-added" className="flex items-center justify-between gap-2 rounded-xl bg-green-50 px-3 py-1 text-sm text-green-800">
+          <span>✅ {added.label}をメニューに追加しました</span>
+          <Link href={added.href} className="flex min-h-11 shrink-0 items-center font-bold text-blue-700 underline">
+            開く ›
+          </Link>
+        </div>
+      )}
 
       <section>
         <h3 className="mb-2 text-sm font-semibold text-gray-500">メニューに出している（{on.length}）</h3>
@@ -97,7 +112,7 @@ export function ExtensionsView({ features }: { features: ExtensionFeature[] }) {
                 <p className="text-sm font-medium text-gray-900">{f.label}</p>
                 <p className="text-xs text-gray-500">{f.description}</p>
               </div>
-              <button type="button" disabled={busy} onClick={() => save([...layout, { featureId: f.id, icon: null, label: null }])} className="rounded-lg bg-blue-600 px-3 py-1 text-xs font-medium text-white">追加</button>
+              <button type="button" disabled={busy} onClick={() => save([...layout, { featureId: f.id, icon: null, label: null }], f)} className="rounded-lg bg-blue-600 px-3 py-1 text-xs font-medium text-white">追加</button>
             </li>
           ))}
         </ul>

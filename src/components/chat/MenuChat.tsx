@@ -3,10 +3,13 @@
  * @description メニューのチャット（mywork#573）。「ダッシュボードある？」と聞くと AI が機能を探し、マイメニューに足す。
  * 会話はこの画面のメモリだけに持つ（保存しない）。変更があったら結果カードと「元に戻す」を出し、メニューを読み直す。
  * 送った・返事が来たら、いちばん新しい発言が見える所まで自動で送る（mywork#1680 KUP4。2問目から返事が画面の外に出ていた）。
+ * mywork#1680 ⑦ KUP13: 「先月の決算をして」「今月の食費は？」のような頼みには、返事の下に画面を開くボタン（links）を出す。
+ *   href はサーバーがカタログから組み立てたもの（lib/menu/chat.ts の screenLink）。念のため「/」で始まる相対パスだけ描く。
  */
 
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { LayoutItem } from "@/lib/menu/layout";
@@ -16,9 +19,13 @@ interface Msg {
   content: string;
   changes?: { message: string }[];
   previous?: LayoutItem[] | null;
+  links?: { href: string; label: string }[];
 }
 
-const EXAMPLES = ["どんな機能がある？", "ダッシュボードを出して", "定期の支出を1番上にして", "CSVのアイコンを🧾にして"];
+const EXAMPLES = ["先月の決算をしたい", "今月の食費は？", "どんな機能がある？", "ダッシュボードを出して"];
+
+/** アプリの中の画面へのリンクだけ通す（「//」で始まる外部や javascript: は描かない） */
+const isInternalHref = (h: unknown): h is string => typeof h === "string" && h.startsWith("/") && !h.startsWith("//");
 
 export function MenuChat() {
   const router = useRouter();
@@ -69,7 +76,8 @@ export function MenuChat() {
         return;
       }
       const d = json.data;
-      setMessages([...next, { role: "assistant", content: d.reply, changes: d.changes, previous: d.previous }]);
+      const links = Array.isArray(d.links) ? d.links.filter((l: { href?: unknown; label?: unknown }) => isInternalHref(l?.href) && typeof l?.label === "string") : [];
+      setMessages([...next, { role: "assistant", content: d.reply, changes: d.changes, previous: d.previous, links }]);
       if (d.changes.length > 0) router.refresh();
     } catch {
       setNotice("通信できませんでした。電波のよいところでもう一度送ってください。");
@@ -96,9 +104,9 @@ export function MenuChat() {
 
   return (
     <div className="mx-auto flex h-full max-w-2xl flex-col p-4">
-      <h1 className="text-lg font-bold text-gray-900">💬 チャット</h1>
+      <h1 className="text-lg font-bold text-gray-900">💬 案内チャット</h1>
       <p className="mt-1 text-xs text-gray-500">
-        欲しい機能を聞くと、メニューの「拡張機能」に追加します。置く順番・アイコン・名前も変えられます。
+        やりたいことを書くと、できる画面へのボタンを出します（例:「先月の決算をしたい」「今月の食費は？」）。メニューに機能を足す・並べ替えるのもここです。金額は見ないので、数字はボタンの先の画面で見られます。
       </p>
 
       {/* min-h-0: 会話が伸びても入力欄が画面の外へ押し出されず、この欄の中だけが送られる */}
@@ -130,6 +138,20 @@ export function MenuChat() {
               }`}
             >
               {m.content}
+              {m.links && m.links.length > 0 && (
+                <div className="mt-2 flex flex-col gap-1.5" data-testid="chat-links">
+                  {m.links.map((l) => (
+                    <Link
+                      key={l.href}
+                      href={l.href}
+                      className="flex min-h-11 items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 text-sm font-medium text-blue-800 active:bg-blue-100"
+                    >
+                      <span className="min-w-0 truncate">{l.label}</span>
+                      <span aria-hidden>›</span>
+                    </Link>
+                  ))}
+                </div>
+              )}
               {m.changes && m.changes.length > 0 && (
                 <div className="mt-2 rounded-lg bg-green-50 px-2 py-1.5 text-xs text-green-800" data-testid="chat-change">
                   {m.changes.map((c, j) => (

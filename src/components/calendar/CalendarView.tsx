@@ -8,11 +8,18 @@
  *              ← トランザクション一覧
  *              → CalendarDay（日付セル）× 最大42個
  *              → Dialog（モーダル）→ DayTransactionList
+ * CalendarView → GET /api/v1/summary?month=YYYY-MM（上の収入・支出・残高）
+ *
+ * mywork#1680 ⑦ KUP9: 上の合計は3列に固定（金額が大きいと4行に折れていた）。数字はホーム・ダッシュボードと同じ定義
+ * （summarize。支出＝購入−返金、振替・借入は入れない、今月は今日まで）で、画面で足し算しない（D9）。
+ * ホームの「今月の支出」を押してここに来たとき、同じ数字が見えるように。読めなかったときだけ、取引の足し算で出す。
  */
 
 "use client";
 
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
+import Link from "next/link";
+import { DEFINITIONS_PATH } from "@/lib/aggregate/definitions";
 import { CalendarDay } from "./CalendarDay";
 import { DayTransactionList } from "./DayTransactionList";
 import {
@@ -28,7 +35,7 @@ const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
 
 /** 金額フォーマット */
 function formatAmount(amount: number): string {
-  return `¥${Math.floor(amount).toLocaleString("ja-JP")}`;
+  return `${amount < 0 ? "−" : ""}¥${Math.abs(Math.round(amount)).toLocaleString("ja-JP")}`;
 }
 
 export function CalendarView() {
@@ -101,7 +108,27 @@ export function CalendarView() {
     return map;
   }, [transactions]);
 
-  // 月のサマリーを計算
+  // 上の合計（summarize の定義）。取引を足した・直した後も読み直す
+  const ym = `${year}-${String(month).padStart(2, "0")}`;
+  const [summary, setSummary] = useState<{ month: string; income: number; expense: number; balance: number; current: boolean } | null>(null);
+  const [summaryFailed, setSummaryFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    fetch(`/api/v1/summary?month=${ym}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((j) => {
+        if (!alive) return;
+        const d = j.data;
+        setSummary({ month: d.month, income: d.income.total, expense: d.expense.total, balance: d.balance, current: d.period?.status === "current" });
+        setSummaryFailed(false);
+      })
+      .catch(() => alive && setSummaryFailed(true));
+    return () => {
+      alive = false;
+    };
+  }, [ym, transactions]);
+
+  // 読めなかったときの代わり（取引の足し算。定義とずれうるので、API が読めたら使わない）
   const monthSummary = useMemo(() => {
     const income = transactions
       .filter((t) => t.type === "income")
@@ -158,26 +185,40 @@ export function CalendarView() {
           </button>
         </div>
 
-        {/* 月次サマリー */}
-        {!loading && (
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            <span className="text-green-600">
-              収入 {formatAmount(monthSummary.income)}
-            </span>
-            <span className="text-red-500">
-              支出 {formatAmount(monthSummary.expense)}
-            </span>
-            <span
-              className={
-                monthSummary.balance >= 0 ? "text-blue-600" : "text-orange-500"
-              }
-            >
-              残高 {monthSummary.balance >= 0 ? "+" : ""}
-              {formatAmount(monthSummary.balance)}
-            </span>
-          </div>
-        )}
       </div>
+
+      {/* 月の合計（3列に固定。KUP9） */}
+      {(() => {
+        const s = summary && summary.month === ym ? summary : summaryFailed && !loading ? { ...monthSummary, current: false } : null;
+        const cells = [
+          { key: "income", label: "収入", value: s?.income, cls: "text-green-600" },
+          { key: "expense", label: "支出", value: s?.expense, cls: "text-red-500" },
+          { key: "balance", label: "残り", value: s?.balance, cls: (s?.balance ?? 0) >= 0 ? "text-blue-600" : "text-orange-500" },
+        ];
+        return (
+          <div data-testid="calendar-month-summary">
+            <dl className="grid grid-cols-3 gap-2">
+              {cells.map((c) => (
+                <div key={c.key} className="min-w-0 rounded-lg bg-white px-2 py-1.5 shadow-sm">
+                  <dt className="text-[11px] text-gray-500">{c.label}</dt>
+                  <dd className={`truncate text-[13px] font-bold tabular-nums tracking-tight sm:text-sm ${c.cls}`} data-testid={`calendar-sum-${c.key}`}>
+                    {c.value === undefined ? "…" : `${c.key === "balance" && c.value > 0 ? "+" : ""}${formatAmount(c.value)}`}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            {s?.current && (
+              <p className="mt-1 text-right text-[11px] text-gray-500">
+                今日までの数字（
+                <Link href={DEFINITIONS_PATH} className="text-blue-600 underline">
+                  数字の定義
+                </Link>
+                ）
+              </p>
+            )}
+          </div>
+        );
+      })()}
 
       {/* エラー表示 */}
       {error && <ErrorNotice message={error} onRetry={refetch} />}
@@ -212,6 +253,7 @@ export function CalendarView() {
             <CalendarDay
               key={`${cell.date}-${i}`}
               day={cell.day}
+              dateLabel={cell.isCurrentMonth ? `${month}月${cell.day}日` : undefined}
               isCurrentMonth={cell.isCurrentMonth}
               isToday={
                 cell.date ===
