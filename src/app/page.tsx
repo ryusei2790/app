@@ -10,11 +10,11 @@ import { getAuthUser } from "@/lib/api-helpers";
 import { LandingPage } from "@/components/lp/LandingPage";
 
 export const metadata: Metadata = {
-  title: "カレンダー家計簿 — 打ち込まない家計簿",
-  description: "クレカ明細を入れるだけで、1か月の支出・サブスク・固定費がカレンダーで見える家計簿。公開のお知らせを受付中。",
+  title: "カレンダー家計簿 — 1か月の支出がひと目で分かる",
+  description: "手入力・レシートの写真・クレカ明細（CSV）で記録して、1か月の支出がカレンダーで見える家計簿。公開のお知らせを受付中。",
   openGraph: {
-    title: "カレンダー家計簿 — 打ち込まない家計簿",
-    description: "クレカ明細を入れるだけで、1か月の支出がカレンダーで見える。",
+    title: "カレンダー家計簿 — 1か月の支出がひと目で分かる",
+    description: "手入力・レシートの写真・クレカ明細で記録して、1か月の支出がカレンダーで見える。",
     type: "website",
     locale: "ja_JP",
   },

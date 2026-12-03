@@ -14,7 +14,7 @@ test("LP1 広告の URL → 着地ページ → 事前登録 → 社長の画面
   const viewed = page.waitForResponse((r) => r.url().endsWith("/api/lp/view"));
   await page.goto(AD_URL);
   await expect(page).toHaveURL(/utm_content=a/);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("打ち込まない家計簿");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("カレンダーでひと目で分かる家計簿");
   await viewed;
 
   const email = `lp-${Date.now()}@example.test`;

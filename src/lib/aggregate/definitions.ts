@@ -238,10 +238,28 @@ export const DATA_FLOW: readonly DataFlowRow[] = [
   {
     operation: "レシート読み取り",
     leaves: "縮小した写真（位置情報などの EXIF は外す）",
-    via: "Vercel の関数 → OpenRouter または Anthropic（米国）",
+    via: "Vercel の関数 → Anthropic（米国）。切り替え用に OpenRouter の口もコードに残している（今は使っていない）",
     storedAt: "写真は保存しない。記録は件数・トークン数だけ",
-    externalAi: "RECEIPT_PARSER で選ぶ。未設定なら何も送らない（本番は Anthropic（Claude Sonnet 5.5））",
-    hosts: ["openrouter.ai", "api.anthropic.com"],
+    externalAi: "Anthropic の Claude（読み取りだけ）",
+    hosts: ["api.anthropic.com", "openrouter.ai"],
+  },
+  {
+    // mywork#1680 ⑨ KP4・KF5: 本番にあるのに表に無かった（lib/menu/chat.ts）
+    operation: "案内チャット（書いて送ったときだけ）",
+    leaves: "書いた文と、その会話の続き・機能の一覧・今日の日付。金額・取引は送らない",
+    via: "Vercel の関数 → Anthropic（米国）",
+    storedAt: "会話は保存しない（画面のメモリだけ）。「要望」を送ると決めたときだけ要望の文を保存",
+    externalAi: "Anthropic の Claude",
+    hosts: ["api.anthropic.com"],
+  },
+  {
+    // mywork#1680 ⑨ KP4・KF5: 本番にあるのに表に無かった（lib/closing/bot.ts）
+    operation: "決算の提案（押したときだけ）",
+    leaves: "その月のカテゴリーごとの合計・件数・前月比と目標。メモ・店名・日ごとの明細は送らない",
+    via: "Vercel の関数 → Anthropic（米国）",
+    storedAt: "できた提案の文を本人の帳簿（Supabase）に保存",
+    externalAi: "Anthropic の Claude",
+    hosts: ["api.anthropic.com"],
   },
   {
     operation: "ドル建ての定期を円に直す",
@@ -293,26 +311,17 @@ export const DATA_FLOW: readonly DataFlowRow[] = [
   },
   {
     operation: "解析・テレメトリ・クラッシュログ",
-    leaves: "無し（アプリに解析のコードは無い）",
-    via: "Vercel の標準のアクセスログ（URL・IP）は Vercel 側に残る",
-    storedAt: "Vercel",
+    leaves: "ログイン後の画面には解析のコードは無い。入口のページだけ、開いた数をランダムな番号の Cookie と参照元・広告の印で数える（プライバシーのページのとおり）",
+    via: "入口の数は Vercel の関数 → Supabase。Vercel の標準のアクセスログ（URL・IP）は Vercel 側に残る",
+    storedAt: "Supabase・Vercel",
     externalAi: "—",
     hosts: [],
-  },
-  {
-    operation: "聞く（第3弾・第4弾、まだ無い）",
-    leaves: "質問文・語彙（カテゴリー名・費目名・定期の名前）・今日の日付",
-    via: "Vercel の関数 → Anthropic（米国。学習に使わない）",
-    storedAt: "質問文は保存しない。回数とトークン数だけ",
-    externalAi: "Claude Sonnet 5.5（本人の設定で OFF にできる）",
-    hosts: ["api.anthropic.com"],
-    planned: true,
   },
 ];
 
 /** どの操作でも外に出さないもの */
 export const NOT_SENT: readonly string[] = [
-  "金額・日付・取引の行（レシート読み取りの AI 提供元へは送らない。本人が許可した「AI との接続」だけは別）",
+  "取引の行・日付ごとの明細（AI の事業者へは送らない。決算の提案は月の合計だけ。本人が許可した「AI との接続」だけは別）",
   "メモの本文（同上）",
   "レシートの写真の保存",
   "CSV ファイルの保存",

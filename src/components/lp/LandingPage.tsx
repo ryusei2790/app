@@ -9,11 +9,12 @@ import Link from "next/link";
 import { LpViewBeacon } from "./LpViewBeacon";
 import { WaitlistForm } from "./WaitlistForm";
 
+// 中の標準3つ（手入力・レシート・決算）の順に並べる（mywork#1680 ⑨ KUP12・KU14。文面は本人の OK 後）
 const FEATURES = [
-  { icon: "📅", title: "カレンダーで1か月の支出が見える", body: "日ごとの支出がマスに出るので、使いすぎた日がひと目で分かります。" },
-  { icon: "💳", title: "クレカ明細をそのまま取り込み", body: "カード会社の CSV を入れるだけ。1件ずつ打ち込む手間がありません。" },
-  { icon: "🔁", title: "サブスク・固定費を一覧に", body: "毎月の引き落としをまとめて見て、いらない契約に気づけます。" },
-  { icon: "🧾", title: "レシートは写真で読み取り", body: "現金の買い物は撮るだけで金額と日付を入れます。" },
+  { icon: "✍️", title: "手入力は金額から", body: "金額を入れて保存したら、そのまま次の1件。口座とカテゴリは前のまま残ります。" },
+  { icon: "🧾", title: "レシートは写真で読み取り", body: "現金の買い物は撮るだけで、金額・日付・品目を入れます。" },
+  { icon: "📊", title: "月末は決算で振り返り", body: "1か月の使い方を振り返って、来月の目標を決められます。" },
+  { icon: "📅", title: "カレンダーで1か月の支出が見える", body: "日ごとの支出がマスに出ます。クレカ明細の CSV も取り込めます。" },
 ];
 
 // ダミーの1か月（見本用。実在のデータではない）
@@ -70,9 +71,9 @@ export function LandingPage() {
       <main className="mx-auto max-w-md space-y-8 px-4 pb-8 pt-4">
         <section className="space-y-4 text-center">
           <h1 className="text-2xl font-bold leading-snug text-gray-900">
-            打ち込まない家計簿。<br />1か月の支出がカレンダーで見える
+            1か月の支出が、<br />カレンダーでひと目で分かる家計簿
           </h1>
-          <p className="text-sm text-gray-600">クレカ明細を入れるだけで、毎日の支出・サブスク・固定費が並びます。</p>
+          <p className="text-sm text-gray-600">手入力・レシートの写真・クレカ明細（CSV）で記録して、月末は決算で振り返ります。</p>
           <a href="#waitlist" className="inline-block w-full rounded-lg bg-blue-600 py-3 text-base font-bold text-white">
             公開のお知らせを受け取る
           </a>
