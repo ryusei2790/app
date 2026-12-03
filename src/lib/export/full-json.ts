@@ -13,6 +13,8 @@
  *   - 空でなければ not_empty（API は 409）。先に全削除してもらう（重複を防ぐ）
  *   - 予算台帳を開くと初期の費目が自動で作られる（lib/budget/store.ts の ensureBudgetDefaults）ので、
  *     費目・対応表だけは「空」の判定に数えず、バックアップに費目があれば置き換える
+ *   - 登録したときに最初から作られるカテゴリ「住居」「光熱」（lib/categories/initial.ts。mywork#1680 ⑨ KUP16）も
+ *     「空」の判定に数えない。復元の前に消して、バックアップのカテゴリーだけにする（復元後の書き出しがバックアップと同じになるように）
  *   - 参照先の無い行があれば invalid（422）、同じ id の行が既にあれば conflict（409）。
  *     withUserDb の1トランザクションの中で投げるので、途中まで入ることはない
  *
@@ -25,6 +27,7 @@ import { isUuid } from "@/lib/db";
 import { dateOnlyToDb, dbToDateOnly } from "@/lib/date/jst";
 import { parseDateOnly } from "@/lib/validation/transaction";
 import { DEFINITIONS_VERSION, TRANSACTION_KINDS } from "@/lib/aggregate/definitions";
+import { INITIAL_OWN_CATEGORY_WHERE } from "@/lib/categories/initial";
 
 export const FULL_FORMAT = "kakebo-full";
 /** 形を変えたら上げる。復元は同じ版だけ受け付ける（知らない版を半端に入れない） */
@@ -379,11 +382,15 @@ export class RestoreError extends Error {
   }
 }
 
-/** 帳簿が空か（費目・対応表は自動で作られるので数えない。ファイル冒頭の説明）。決算のまとめ・目標が残っていても空ではない */
+/**
+ * 帳簿が空か（費目・対応表と、最初から作られるカテゴリ2つは自動で作られるので数えない。ファイル冒頭の説明）。
+ * 決算のまとめ・目標が残っていても空ではない。
+ * 最初のカテゴリ2つを取引で使っていれば、取引の方が数えられるので空にはならない。
+ */
 export async function isLedgerEmpty(db: UserDb, userId: string): Promise<boolean> {
   const counts = await Promise.all([
     db.account.count({ where: { userId } }),
-    db.category.count({ where: { userId } }),
+    db.category.count({ where: { userId, NOT: INITIAL_OWN_CATEGORY_WHERE } }),
     db.transaction.count({ where: { userId } }),
     db.fixedCost.count({ where: { userId } }),
     db.csvImport.count({ where: { userId } }),
@@ -466,6 +473,9 @@ export async function restoreBackup(db: UserDb, userId: string, backup: FullBack
   const cat = (id: string | null) => (id === null ? null : (commonMap.get(id) ?? id));
 
   try {
+    // 3a. 登録時に最初から作られたカテゴリ2つは消す（空の帳簿なので、どの取引・定期も使っていない）
+    await db.category.deleteMany({ where: { userId, ...INITIAL_OWN_CATEGORY_WHERE } });
+
     // 3. 自動で作られた費目・対応表は、バックアップに費目があれば置き換える
     if (d.budget_frames.length > 0) {
       await db.budgetRule.deleteMany({ where: { userId } });

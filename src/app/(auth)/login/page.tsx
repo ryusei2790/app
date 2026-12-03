@@ -1,7 +1,9 @@
 /**
  * @file app/(auth)/login/page.tsx
  * @description ログインページ。
- * メール＋パスワード認証と Google OAuth を提供する。
+ * メール＋パスワード認証。Google OAuth は NEXT_PUBLIC_GOOGLE_LOGIN=on のときだけボタンを出す
+ * （本番の Supabase で Google が無効で、押すと英語のエラーになっていた。mywork#1680 ⑨ KP4・K15）。
+ * エラーは日本語（lib/auth/error-message.ts。KUP12・KU12）。
  * 認証成功後は ?next=（このサイトの中のパスだけ。lib/safe-next.ts）か /calendar へ進む。
  * ?next= は AI 接続の同意画面（/oauth/consent）から戻ってくるため（mywork#882）。
  */
@@ -13,6 +15,10 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter, useSearchParams } from "next/navigation";
 import { safeNextPath } from "@/lib/safe-next";
+import { authErrorMessage, checkAuthInput } from "@/lib/auth/error-message";
+
+/** Google でログインのボタンを出すか（ビルド時に決まる。既定は出さない） */
+const GOOGLE_LOGIN_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_LOGIN === "on";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -33,6 +39,12 @@ export default function LoginPage() {
   async function handleEmailLogin(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    // 空欄・メールの形はブラウザの英語の吹き出しではなく、日本語でフォームの上に出す
+    const invalid = checkAuthInput(email, password, "login");
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
     setLoading(true);
 
     const { error } = await createClient().auth.signInWithPassword({
@@ -41,7 +53,7 @@ export default function LoginPage() {
     });
 
     if (error) {
-      setError(error.message);
+      setError(authErrorMessage(error));
       setLoading(false);
       return;
     }
@@ -59,7 +71,7 @@ export default function LoginPage() {
         redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath())}`,
       },
     });
-    if (error) setError(error.message);
+    if (error) setError(authErrorMessage(error));
   }
 
   return (
@@ -72,6 +84,7 @@ export default function LoginPage() {
 
         <form
           onSubmit={handleEmailLogin}
+          noValidate
           className="mt-8 space-y-4 rounded-xl bg-white p-8 shadow-sm"
         >
           <Suspense fallback={null}>
@@ -79,7 +92,7 @@ export default function LoginPage() {
           </Suspense>
 
           {error && (
-            <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
+            <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">
               {error}
             </div>
           )}
@@ -134,22 +147,26 @@ export default function LoginPage() {
             {loading ? "ログイン中..." : "ログイン"}
           </button>
 
-          <div className="relative my-4">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-gray-200" />
-            </div>
-            <div className="relative flex justify-center text-xs text-gray-500">
-              <span className="bg-white px-2">または</span>
-            </div>
-          </div>
+          {GOOGLE_LOGIN_ENABLED && (
+            <>
+              <div className="relative my-4">
+                <div className="absolute inset-0 flex items-center">
+                  <div className="w-full border-t border-gray-200" />
+                </div>
+                <div className="relative flex justify-center text-xs text-gray-500">
+                  <span className="bg-white px-2">または</span>
+                </div>
+              </div>
 
-          <button
-            type="button"
-            onClick={handleGoogleLogin}
-            className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-          >
-            Google でログイン
-          </button>
+              <button
+                type="button"
+                onClick={handleGoogleLogin}
+                className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Google でログイン
+              </button>
+            </>
+          )}
 
           <p className="text-center text-sm text-gray-600">
             アカウントをお持ちでない方は{" "}

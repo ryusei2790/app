@@ -44,6 +44,8 @@ test("W9 定期の収入を登録すると、過去の取引が固定として�
   await page.getByLabel("金額（円）*").fill("30000");
   await page.getByLabel(/支払日/).selectOption("31");
   await page.getByLabel("口座 *").selectOption({ label: "財布" });
+  // メモの語句は「くわしく」の中（mywork#1680 ⑨ KUP15）
+  await page.getByText(/^くわしく/).click();
   await page.getByLabel("メモに含まれる語句").fill("給料");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.getByTestId("fixed-cost-item")).toHaveCount(2);

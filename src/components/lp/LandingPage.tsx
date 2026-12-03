@@ -2,6 +2,7 @@
  * @file components/lp/LandingPage.tsx
  * @description 広告から来た未ログインの人に見せる着地ページ（mywork#878）。スマホ 390px の1カラムが前提。
  * 画面の見本はここに書いたダミーの数字だけで描く（本人の家計データ・本番 DB は使わない）。
+ * いちばん上の右に「ログイン」（mywork#1680 ⑨ KUP12・KU14。前はいちばん下の高さ 16px のリンクだけで、使っている人が探していた）。
  */
 
 import Link from "next/link";
@@ -55,9 +56,19 @@ export function LandingPage() {
   return (
     <div className="min-h-screen bg-gradient-to-b from-blue-50 to-gray-50">
       <LpViewBeacon />
-      <main className="mx-auto max-w-md space-y-8 px-4 py-8">
+      {/* 上のバー: 使っている人がすぐログインできるように（色・並びは下のボタンに合わせて控えめに） */}
+      <header className="mx-auto flex max-w-md items-center justify-between px-4 pt-3">
+        <span className="text-sm font-medium text-blue-700">カレンダー家計簿</span>
+        <Link
+          href="/login"
+          className="inline-flex items-center rounded-lg border border-blue-200 bg-white px-4 py-2 text-sm font-medium text-blue-700 hover:bg-blue-50"
+          data-testid="lp-login-top"
+        >
+          ログイン
+        </Link>
+      </header>
+      <main className="mx-auto max-w-md space-y-8 px-4 pb-8 pt-4">
         <section className="space-y-4 text-center">
-          <p className="text-sm font-medium text-blue-700">カレンダー家計簿</p>
           <h1 className="text-2xl font-bold leading-snug text-gray-900">
             打ち込まない家計簿。<br />1か月の支出がカレンダーで見える
           </h1>

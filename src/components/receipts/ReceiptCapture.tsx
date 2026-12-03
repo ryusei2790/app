@@ -7,15 +7,19 @@
  * - 初回だけ「写真の送り先・保存しないこと」を見せて同意を取る（この端末に同意済みの印を残す）
  * - 読み取り中は「やめる」で取り消せる（取り消しは回数に数えない）
  * - 残り回数が0・全体の上限・AI の失敗のときは、理由と「手入力する」を出す
+ * mywork#1680 ⑨ KUP14:
+ *   - 読み取り中は、撮った写真と経った秒数・動く棒を出す（前は「読み取り中…（10秒ほど）」の文字だけ。KU30）
+ *   - 上限の文に「いつ戻るか」、本人アカウントには回数の上限が無いと出す、失敗の文と「手入力する」を分ける（KU29。lib/receipt/usage-text.ts）
  */
 
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { compressImage } from "@/lib/image/compress";
 import type { ReceiptDraft } from "@/lib/receipt/schema";
 import { errorMessage } from "@/lib/errors/api-error";
+import { exhaustedText, quotaLine, type ReceiptUsageView } from "@/lib/receipt/usage-text";
 
 const CONSENT_KEY = "receipt_consent_v1";
 
@@ -35,7 +39,7 @@ export interface ParseResult {
 }
 
 interface Props {
-  usage: { day: { remaining: number }; month: { remaining: number }; available: boolean; unlimited?: boolean } | null;
+  usage: ReceiptUsageView | null;
   onParsed: (result: ParseResult) => void;
 }
 
@@ -48,6 +52,22 @@ export function ReceiptCapture({ usage, onParsed }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  // 読み取り中に見せる写真（この端末の中だけ。送らない・保存しない）と経った秒数（KU30）
+  const [preview, setPreview] = useState<string | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (!busy) return;
+    const started = Date.now();
+    const t = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => {
+      clearInterval(t);
+      setElapsed(0);
+    };
+  }, [busy]);
+  // 写真の URL は、次の写真に替わるか画面を離れるときに返す（メモリを残さない）
+  useEffect(() => () => {
+    if (preview) URL.revokeObjectURL(preview);
+  }, [preview]);
 
   function giveConsent() {
     try {
@@ -61,6 +81,7 @@ export function ReceiptCapture({ usage, onParsed }: Props) {
   async function handleFile(file: File | undefined) {
     if (!file) return;
     setError(null);
+    setPreview(URL.createObjectURL(file));
     setBusy(true);
     const ac = new AbortController();
     abortRef.current = ac;
@@ -79,6 +100,7 @@ export function ReceiptCapture({ usage, onParsed }: Props) {
       else setError(errorMessage(e, "読み取りに失敗しました"));
     } finally {
       setBusy(false);
+      setPreview(null);
       abortRef.current = null;
     }
   }
@@ -90,7 +112,7 @@ export function ReceiptCapture({ usage, onParsed }: Props) {
         <ul className="list-disc pl-5 space-y-1">
           <li>写真は読み取りのため AI の事業者（OpenRouter 経由で Google など、日本国外）に送られます。</li>
           <li>写真はこのアプリにも事業者にも保存されません。読み取った文字だけを、あなたが保存を押したときに記録します。</li>
-          <li>1日5枚・月30枚まで使えます。</li>
+          <li>{quotaLine(usage)}</li>
         </ul>
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
@@ -108,7 +130,7 @@ export function ReceiptCapture({ usage, onParsed }: Props) {
     );
   }
 
-  const exhausted = usage !== null && !usage.available;
+  const exhausted = exhaustedText(usage);
 
   return (
     <div className="space-y-4">
@@ -121,14 +143,25 @@ export function ReceiptCapture({ usage, onParsed }: Props) {
       )}
 
       {exhausted ? (
-        <div className="rounded-xl bg-gray-100 p-4 text-sm text-gray-700">
-          いまはレシート読み取りを使えません（上限に達しました）。
-          <Link href="/entry" className="ml-1 text-blue-600 underline">手入力する</Link>
+        <div className="rounded-xl bg-gray-100 p-4 text-sm text-gray-700" data-testid="receipt-exhausted">
+          <p>{exhausted}</p>
+          <p className="mt-1">手入力なら今すぐ登録できます。</p>
+          <Link href="/entry" className="mt-2 inline-flex items-center font-medium text-blue-600 underline">手入力する →</Link>
         </div>
       ) : busy ? (
-        <div className="rounded-xl border border-blue-200 bg-blue-50 p-6 text-center space-y-3" role="status">
-          <p className="text-sm text-blue-800">読み取り中…（10秒ほど）</p>
-          <button type="button" onClick={() => abortRef.current?.abort()} className="text-sm text-gray-600 underline">
+        <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-center space-y-3" role="status" data-testid="receipt-reading">
+          {preview && (
+            // eslint-disable-next-line @next/next/no-img-element -- この端末の blob: URL なので next/image の最適化は使えない
+            <img src={preview} alt="読み取り中のレシート" className="mx-auto max-h-48 rounded-lg object-contain opacity-80" />
+          )}
+          <p className="text-sm text-blue-800">
+            読み取り中… <span className="tabular-nums" data-testid="receipt-elapsed">{elapsed}</span>秒（10秒ほどかかります）
+          </p>
+          {/* 秒数が分からないので、動いていることだけを見せる棒 */}
+          <div className="h-1.5 overflow-hidden rounded-full bg-blue-100" aria-hidden>
+            <div className="h-full w-1/3 animate-pulse rounded-full bg-blue-500" style={{ marginLeft: `${(elapsed * 22) % 67}%`, transition: "margin-left 1s linear" }} />
+          </div>
+          <button type="button" onClick={() => abortRef.current?.abort()} className="rounded-lg border border-gray-300 bg-white px-4 text-sm text-gray-700">
             やめる
           </button>
         </div>
@@ -150,8 +183,9 @@ export function ReceiptCapture({ usage, onParsed }: Props) {
 
       {error && (
         <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">
-          {error}
-          <Link href="/entry" className="ml-1 underline">手入力する</Link>
+          {/* 前は「…失敗しました手入力する」とくっついて読めた（KU29）→ 行を分ける */}
+          <p>{error}</p>
+          <Link href="/entry" className="mt-2 inline-flex items-center font-medium underline">手入力する →</Link>
         </div>
       )}
     </div>

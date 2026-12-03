@@ -143,6 +143,13 @@ export function FixedCostView() {
   const [error, setError] = useState<string | null>(null);
   // 新しく追加するとき、メモの語句を自分で触るまでは名前をそのまま語句にする（仕送り・ジム・iCloud+ など名前＝メモが多い）
   const [noteTouched, setNoteTouched] = useState(false);
+  // 「くわしく」を開いているか。新しく足すときは閉じる（KUP15）。直すとき・サブスクから来たときは中身を見せるため開く
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  // 開いたらフォームを画面のいちばん上に（一覧の下の方から「編集」を押しても、フォームが画面の外で開かないように。KUP15）
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (showForm) formRef.current?.scrollIntoView({ block: "start" });
+  }, [showForm, editingId]);
 
   // 一覧の再読み込みは reload を進めて effect に任せる（effect の中で同期的に setState しない）
   const [reload, setReload] = useState(0);
@@ -170,6 +177,7 @@ export function FixedCostView() {
     setEditingId(null);
     setNoteTouched(false);
     setForm(emptyForm());
+    setDetailsOpen(false);
     setShowForm(true);
   }
 
@@ -197,6 +205,7 @@ export function FixedCostView() {
       payment_card: fc.payment_card ?? "",
       memo: fc.memo ?? "",
     });
+    setDetailsOpen(true);
     setShowForm(true);
   }
 
@@ -220,6 +229,7 @@ export function FixedCostView() {
         setEditingId(null);
         setNoteTouched(false);
         setForm({ ...emptyForm(), is_subscription: true });
+        setDetailsOpen(true);
         setShowForm(true);
       }
     });
@@ -355,14 +365,16 @@ export function FixedCostView() {
 
       {/* 追加・編集フォーム */}
       {showForm && (
-        <form onSubmit={handleSubmit} className="rounded-xl border border-blue-200 bg-blue-50 p-4 space-y-4">
+        <form ref={formRef} onSubmit={handleSubmit} className="scroll-mt-2 rounded-xl border border-blue-200 bg-blue-50 px-4 pt-4 space-y-4">
           <h3 className="text-sm font-semibold text-blue-800">{editingId ? "定期を編集" : "定期を追加"}</h3>
           {editingId && (
             <p className="text-xs text-blue-700">変更はこれからの回にだけ反映されます（作成済みの取引はそのまま）。</p>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
+          {/* まず要る4つ（名前・金額・口座・支払日）と種別だけを先に出す（KUP15。前は 12 項目が同じ重さで並び、保存が画面 2枚目だった） */}
+          {/* スマホ幅は 2列: 種別・名前・金額は1行ずつ、口座と支払日は横に並べる（保存の行の上に4つが収まるように） */}
+          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            <div className="col-span-2 sm:col-span-1">
               <label htmlFor="fc-type" className={label}>種別</label>
               <select
                 id="fc-type"
@@ -374,7 +386,7 @@ export function FixedCostView() {
                 <option value="income">収入</option>
               </select>
             </div>
-            <div>
+            <div className="col-span-2 sm:col-span-1">
               <label htmlFor="fc-name" className={label}>名前 *</label>
               <input
                 id="fc-name"
@@ -391,7 +403,7 @@ export function FixedCostView() {
                 className={input}
               />
             </div>
-            <div>
+            <div className="col-span-2 sm:col-span-1">
               <label htmlFor="fc-amount" className={label}>金額（{form.currency === "USD" ? "ドル" : "円"}）*</label>
               <div className="flex gap-2">
                 <select
@@ -421,6 +433,52 @@ export function FixedCostView() {
               )}
             </div>
             <div>
+              <label htmlFor="fc-account" className={label}>口座 *</label>
+              <select
+                id="fc-account"
+                value={form.account_id}
+                onChange={(e) => setForm({ ...form, account_id: e.target.value })}
+                className={input}
+              >
+                <option value="">選択</option>
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>{a.name}</option>
+                ))}
+              </select>
+            </div>
+            {(form.cycle === "monthly" || form.cycle === "yearly") && (
+              <div>
+                <label htmlFor="fc-day" className={label}>支払日</label>
+                <select
+                  id="fc-day"
+                  value={form.billing_day}
+                  onChange={(e) => setForm({ ...form, billing_day: e.target.value })}
+                  className={input}
+                >
+                  {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+                    <option key={d} value={d}>{d}日</option>
+                  ))}
+                </select>
+                <p className="mt-1 text-xs text-gray-500">その月に無い日は月末</p>
+              </div>
+            )}
+          </div>
+
+          {/* 残りは「くわしく」に畳む。直すとき・サブスクから来たときは開いておく */}
+          <details
+            className="rounded-lg border border-blue-100 bg-white p-3 group"
+            open={detailsOpen}
+            onToggle={(e) => setDetailsOpen((e.currentTarget as HTMLDetailsElement).open)}
+            data-testid="fc-details"
+          >
+            <summary className="flex cursor-pointer items-center justify-between text-sm font-medium text-blue-800">
+              くわしく（周期・開始日・終了日・カテゴリ・固定の条件・サブスク）
+              <span className="ml-2 shrink-0 text-xs text-gray-500 group-open:hidden">開く</span>
+              <span className="ml-2 hidden shrink-0 text-xs text-gray-500 group-open:inline">閉じる</span>
+            </summary>
+            <div className="mt-3 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
               <label htmlFor="fc-cycle" className={label}>周期</label>
               <select
                 id="fc-cycle"
@@ -448,21 +506,6 @@ export function FixedCostView() {
                 </select>
               </div>
             )}
-            {(form.cycle === "monthly" || form.cycle === "yearly") && (
-              <div>
-                <label htmlFor="fc-day" className={label}>支払日（その月に無い日は月末）</label>
-                <select
-                  id="fc-day"
-                  value={form.billing_day}
-                  onChange={(e) => setForm({ ...form, billing_day: e.target.value })}
-                  className={input}
-                >
-                  {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
-                    <option key={d} value={d}>{d}日</option>
-                  ))}
-                </select>
-              </div>
-            )}
             <div>
               <label htmlFor="fc-start" className={label}>
                 開始日{form.cycle === "weekly" || form.cycle === "biweekly" ? "（この曜日に払う）" : ""}
@@ -484,20 +527,6 @@ export function FixedCostView() {
                 onChange={(e) => setForm({ ...form, end_date: e.target.value })}
                 className={input}
               />
-            </div>
-            <div>
-              <label htmlFor="fc-account" className={label}>口座 *</label>
-              <select
-                id="fc-account"
-                value={form.account_id}
-                onChange={(e) => setForm({ ...form, account_id: e.target.value })}
-                className={input}
-              >
-                <option value="">選択</option>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>{a.name}</option>
-                ))}
-              </select>
             </div>
             <div>
               <label htmlFor="fc-category" className={label}>カテゴリ</label>
@@ -635,8 +664,11 @@ export function FixedCostView() {
               </div>
             )}
           </fieldset>
+            </div>
+          </details>
 
-          <div className="flex gap-2">
+          {/* 保存の行は画面の下に貼り付ける（欄を開いても保存が見える。KUP15） */}
+          <div className="sticky bottom-0 -mx-4 flex gap-2 border-t border-blue-100 bg-blue-50/95 px-4 py-3 backdrop-blur" data-testid="fc-actions">
             <button
               type="button"
               onClick={() => {

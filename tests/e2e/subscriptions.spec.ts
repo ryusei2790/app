@@ -55,6 +55,7 @@ test("W13 サブスクを追加すると一覧に月額・次回更新日・管�
   await page.getByLabel("名前 *").fill("x");
   await page.getByLabel("金額（円）*").fill("100");
   await page.getByLabel("口座 *").selectOption({ label: "財布" });
+  await page.getByText(/^くわしく/).click(); // サブスクの欄は「くわしく」の中（mywork#1680 ⑨ KUP15）
   await page.getByLabel("サブスク（サブスク一覧に出す）").check();
   await page.getByLabel("支払いカード").fill("4111 1111 1111 1111");
   await page.getByRole("button", { name: "保存", exact: true }).click();
