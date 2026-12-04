@@ -14,8 +14,7 @@ export interface ChangeEntry {
 
 export const CHANGES: ChangeEntry[] = [
   {
-    // 本人の OK（mywork#1680 選ぶ点3 A）のあとにマージする。マージした日に date を直す
-    date: "2026-12-03",
+    date: "2026-12-04",
     title: "文面を今の作りに合わせた（#1680）",
     items: [
       "レシートの同意文・設定の「データの流れ」・プライバシーのページの送り先を、今の実際（Anthropic）に合わせた。案内チャットと決算の提案で送るものも書いた",
