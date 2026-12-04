@@ -348,7 +348,7 @@ export function ReceiptBatch({ files, capMessage, unlimited, onUsageChanged, onR
             const url = urlOf(e);
             const s = summarizeEntry(e);
             const check = checks.get(e.id);
-            const name = s?.merchant || `${i + 1}枚目`;
+            const name = s?.merchant || `${i + 1}行目`;
             const pending = e.status === "queued" || e.status === "reading";
             return (
               <li key={e.id} className="flex items-center gap-2 px-2 py-2" data-testid="batch-row">
