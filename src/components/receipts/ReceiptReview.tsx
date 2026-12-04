@@ -13,6 +13,11 @@
  *   - 撮った写真を上に小さく出し、押すと大きくなる（読み取り結果と見比べる。写真はこの端末の中で見せるだけ）
  *   - 口座は前回保存に使ったものを選んでおく（無ければ、口座が1つならそれ。KU09）
  *   - 保存ボタンを画面の下に固定（長いレシートでも、開いたときから見える。KU17）。入力欄の文字は 16px
+ *
+ * mywork#1703（まとめて取り込み・選択 4 B）:
+ *   - 一覧から1枚を開いて直すときにも使う。initial（前に直した中身）で始め、onConfirm があれば
+ *     「保存」の代わりに「この内容にする」で中身を親に返す（このときは保存 API を呼ばない。保存は一覧の「まとめて保存」）
+ *   - retakeLabel で「撮り直す」の文言を変える（一覧からは「一覧に戻る」）
  */
 
 "use client";
@@ -40,6 +45,7 @@ import {
 } from "@/lib/receipt/edit-items";
 import { readLastAccountId, writeLastAccountId } from "@/lib/transactions/saved-note";
 import { errorMessage } from "@/lib/errors/api-error";
+import { activeWarnings, type ReviewValues } from "@/lib/receipt/batch";
 
 /** 保存できたときに親（ReceiptFlow）へ渡す中身。「〇〇 ¥1,234 を保存しました（食費 ¥1,000・日用品 ¥234）」に使う */
 export interface ReceiptSaved {
@@ -54,26 +60,44 @@ interface Props {
   model: string;
   /** 撮った写真（blob: の URL）。無ければ写真の欄を出さない */
   imageUrl?: string | null;
-  onSaved: (saved: ReceiptSaved) => void;
+  onSaved?: (saved: ReceiptSaved) => void;
   onRetake: () => void;
+  /** 前に直した中身（一覧から開き直したとき）。無ければ下書きから始める */
+  initial?: ReviewValues;
+  /** 一覧で使うとき: 「この内容にする」で中身を返す（保存 API は呼ばない） */
+  onConfirm?: (values: ReviewValues) => void;
+  /** 口座の初期値（一覧の上で選んだ口座）。無ければ前回保存に使った口座 */
+  defaultAccountId?: string;
+  /** 「撮り直す」の文言（一覧からは「一覧に戻る」） */
+  retakeLabel?: string;
 }
 
 const yen = (n: number) => `¥${n.toLocaleString("ja-JP")}`;
 
-export function ReceiptReview({ draft, model, imageUrl = null, onSaved, onRetake }: Props) {
+export function ReceiptReview({
+  draft,
+  model,
+  imageUrl = null,
+  onSaved,
+  onRetake,
+  initial,
+  onConfirm,
+  defaultAccountId,
+  retakeLabel = "撮り直す",
+}: Props) {
   const { accounts, loading: accountsLoading, createAccount } = useAccounts();
   const { categories } = useCategories("expense");
-  const [merchant, setMerchant] = useState(draft.merchant ?? "");
-  const [date, setDate] = useState(draft.date ?? "");
-  const [total, setTotal] = useState(draft.total !== null ? String(draft.total) : "");
-  // 前回の口座（この端末に控えた ID）。口座の一覧に無ければ pickAccountId が外す
-  const [accountId, setAccountId] = useState(readLastAccountId);
-  const [categoryId, setCategoryId] = useState("");
+  const [merchant, setMerchant] = useState(initial?.merchant ?? draft.merchant ?? "");
+  const [date, setDate] = useState(initial?.date ?? draft.date ?? "");
+  const [total, setTotal] = useState(initial?.total ?? (draft.total !== null ? String(draft.total) : ""));
+  // 口座: 行で選び直した口座 → 一覧の口座 → 前回の口座（この端末に控えた ID）。口座の一覧に無ければ pickAccountId が外す
+  const [accountId, setAccountId] = useState(() => initial?.accountId || defaultAccountId || readLastAccountId());
+  const [categoryId, setCategoryId] = useState(initial?.categoryId ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [photoOpen, setPhotoOpen] = useState(false);
   // 明細（品名・金額・カテゴリを直せる形）。カテゴリは選び直すまで AI の案に従う（resolveCategory）
-  const [items, setItems] = useState<EditItem[]>(() => itemsFromDraft(draft));
+  const [items, setItems] = useState<EditItem[]>(() => initial?.items ?? itemsFromDraft(draft));
   const change = (next: EditItem[]) => setItems(next);
   const rowCategory = (it: EditItem) => resolveCategory(it, (c) => matchCategoryId(c, categories));
 
@@ -87,10 +111,9 @@ export function ReceiptReview({ draft, model, imageUrl = null, onSaved, onRetake
   const largest = largestCategory(amounts);
   // 小計・消費税・合計の照合の結果（app#42）。合わなかったときは上の警告で知らせるので、ここには出さない
   const taxNote = taxNoteOf(draft);
-  // 読み取り時の警告のうち、明細の差・単価の読み違いは、直したら消す（下の差の表示・行の ⚠️ がその場の状態を出す）
-  const warnings = draft.warnings.filter(
-    (w) => !(w.code === "items_total_mismatch" && diff === 0) && !(w.code === "item_unit_mismatch" && !items.some((it) => it.flagged))
-  );
+  // 読み取り時の警告のうち、明細の差・単価の読み違いは、直したら消す（下の差の表示・行の ⚠️ がその場の状態を出す）。
+  // 一覧の ⚠️ の数とずれないよう、決まりは lib/receipt/batch.ts の1か所
+  const warnings = activeWarnings(draft, items, total);
 
   // 口座: 前回のもの → 口座が1つならそれ（mywork#1680 KUP1・KUP7）。口座が 0 なら欄でその場で「財布（現金）」を作れる
   const account = pickAccountId(accountId, accounts);
@@ -102,7 +125,7 @@ export function ReceiptReview({ draft, model, imageUrl = null, onSaved, onRetake
           {draft.warnings.map((w) => <p key={w.code}>{w.message}</p>)}
         </div>
         <div className="flex gap-2">
-          <button type="button" onClick={onRetake} className="flex-1 rounded-lg border border-gray-300 py-2 text-sm">撮り直す</button>
+          <button type="button" onClick={onRetake} className="flex-1 rounded-lg border border-gray-300 py-2 text-sm">{retakeLabel}</button>
           <Link href="/entry" className="flex-1 rounded-lg bg-blue-600 py-2 text-center text-sm font-medium text-white">手入力する</Link>
         </div>
       </div>
@@ -119,6 +142,11 @@ export function ReceiptReview({ draft, model, imageUrl = null, onSaved, onRetake
     const saveItems = toSaveItems(items, rowCategory);
     if (!saveItems.ok) {
       setError(saveItems.message);
+      return;
+    }
+    if (onConfirm) {
+      // 一覧の1枚: 中身を返すだけ。口座は一覧の口座と同じなら空にしておく（一覧で口座を変えたらそちらに従う）
+      onConfirm({ merchant, date, total, accountId: account === defaultAccountId ? "" : account, categoryId, items });
       return;
     }
     setSaving(true);
@@ -140,7 +168,7 @@ export function ReceiptReview({ draft, model, imageUrl = null, onSaved, onRetake
       if (!res.ok) throw new Error(json.error?.message ?? "保存に失敗しました");
       writeLastAccountId(account);
       const txs = (json.data.transactions ?? []) as { amount: number; category: { name: string } | null }[];
-      onSaved({
+      onSaved?.({
         merchant: merchant.trim(),
         total: Number(total),
         date,
@@ -303,10 +331,10 @@ export function ReceiptReview({ draft, model, imageUrl = null, onSaved, onRetake
           </p>
         )}
         <div className="flex gap-2">
-          <button type="button" onClick={onRetake} className="min-h-11 flex-1 rounded-lg border border-gray-300 py-2 text-sm text-gray-600">撮り直す</button>
+          <button type="button" onClick={onRetake} className="min-h-11 flex-1 rounded-lg border border-gray-300 py-2 text-sm text-gray-600">{retakeLabel}</button>
           {/* 口座の一覧を読み込み終わるまでは押せない（読み込み前に押すと「口座が無い」扱いになるため） */}
           <button type="submit" disabled={saving || accountsLoading} className="min-h-11 flex-1 rounded-lg bg-blue-600 py-2 text-sm font-medium text-white disabled:opacity-50">
-            {saving ? "保存中…" : "保存"}
+            {saving ? "保存中…" : onConfirm ? "この内容にする" : "保存"}
           </button>
         </div>
       </div>

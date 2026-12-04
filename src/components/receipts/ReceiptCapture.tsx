@@ -10,6 +10,9 @@
  * mywork#1680 ⑨ KUP14:
  *   - 読み取り中は、撮った写真と経った秒数・動く棒を出す（前は「読み取り中…（10秒ほど）」の文字だけ。KU30）
  *   - 上限の文に「いつ戻るか」、本人アカウントには回数の上限が無いと出す、失敗の文と「手入力する」を分ける（KU29。lib/receipt/usage-text.ts）
+ * mywork#1703（選択 1 B）:
+ *   - 「📷 撮る」は今のまま（capture 付き・1枚）。2つ目の入力欄「🖼 写真からまとめて選ぶ」を足す（multiple・capture なし）。
+ *     capture を付けると multiple は無視されてカメラが開くため、入力欄を分ける。選んだ写真は親（ReceiptFlow）に渡すだけで、ここでは読まない
  */
 
 "use client";
@@ -41,9 +44,11 @@ export interface ParseResult {
 interface Props {
   usage: ReceiptUsageView | null;
   onParsed: (result: ParseResult) => void;
+  /** 写真ライブラリからまとめて選んだとき（mywork#1703）。無ければ「まとめて選ぶ」を出さない */
+  onPickMany?: (files: File[]) => void;
 }
 
-export function ReceiptCapture({ usage, onParsed }: Props) {
+export function ReceiptCapture({ usage, onParsed, onPickMany }: Props) {
   // 同意済みの印は localStorage にある。サーバーで描くときは「未同意」として描き、ブラウザで読み直す（表示のずれを防ぐ）
   const stored = useSyncExternalStore(() => () => undefined, hasConsent, () => false);
   const [justAgreed, setJustAgreed] = useState(false);
@@ -166,19 +171,44 @@ export function ReceiptCapture({ usage, onParsed }: Props) {
           </button>
         </div>
       ) : (
-        <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-gray-300 bg-white p-8 text-center hover:border-blue-400">
-          <span className="text-3xl" aria-hidden>📷</span>
-          <span className="text-sm font-medium text-gray-800">レシートを撮る・選ぶ</span>
-          <span className="text-xs text-gray-500">明るい所で、レシート全体が入るように</span>
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            className="sr-only"
-            aria-label="レシートの写真"
-            onChange={(e) => handleFile(e.target.files?.[0])}
-          />
-        </label>
+        <div className="space-y-3">
+          <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-gray-300 bg-white p-8 text-center hover:border-blue-400">
+            <span className="text-3xl" aria-hidden>📷</span>
+            <span className="text-sm font-medium text-gray-800">レシートを撮る・選ぶ（1枚）</span>
+            <span className="text-xs text-gray-500">明るい所で、レシート全体が入るように</span>
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="sr-only"
+              aria-label="レシートの写真"
+              onChange={(e) => handleFile(e.target.files?.[0])}
+            />
+          </label>
+          {onPickMany && (
+            // capture を付けない入力欄。スマホでは写真ライブラリ（写真ピッカー）が開き、複数を選べる
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-gray-300 bg-white px-4 py-3 hover:border-blue-400">
+              <span className="text-2xl" aria-hidden>🖼</span>
+              <span className="flex-1">
+                <span className="block text-sm font-medium text-gray-800">写真からまとめて選ぶ</span>
+                <span className="block text-xs text-gray-500">撮っておいたレシートを10枚まで。全部読んでから一覧で確かめて保存します</span>
+              </span>
+              <input
+                type="file"
+                accept="image/*"
+                multiple
+                className="sr-only"
+                aria-label="レシートの写真（まとめて）"
+                onChange={(e) => {
+                  const files = Array.from(e.target.files ?? []);
+                  // 同じ写真を選び直しても onChange が来るように空にしておく
+                  e.target.value = "";
+                  if (files.length > 0) onPickMany(files);
+                }}
+              />
+            </label>
+          )}
+        </div>
       )}
 
       {error && (

@@ -7,6 +7,9 @@
  *   - 撮った写真（縮小したもの）を確認画面に渡すため、ブラウザの中だけの URL（blob:）を作る。
  *     撮り直す・続けて読む・画面を離れるときに捨てる（URL.revokeObjectURL）。写真はどこにも保存・送信しない（KUP7）
  *   - 保存の後は「〇〇 ¥1,234 を保存しました（食費 ¥1,000・日用品 ¥234）。12月の支出 ¥76,544」と出す（KU10）
+ *
+ * mywork#1703: 写真ライブラリからまとめて選んだら、10枚・残り回数で切って（lib/receipt/batch.ts の capBatch）
+ * まとめての画面（ReceiptBatch: 先に全部読む → 一覧で確かめる → まとめて保存）に切り替える。1枚の流れは今のまま
  */
 
 "use client";
@@ -15,9 +18,11 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ReceiptCapture, type ParseResult } from "./ReceiptCapture";
 import { ReceiptReview, type ReceiptSaved } from "./ReceiptReview";
+import { ReceiptBatch } from "./ReceiptBatch";
+import { capBatch } from "@/lib/receipt/batch";
 import { fetchMonthSummary, monthTotalMessage } from "@/lib/transactions/saved-note";
 
-type Usage = { day: { remaining: number }; month: { remaining: number }; available: boolean; unlimited?: boolean };
+type Usage = { day: { remaining: number; limit?: number }; month: { remaining: number; limit?: number }; available: boolean; unlimited?: boolean };
 
 const yen = (n: number) => `¥${n.toLocaleString("ja-JP")}`;
 
@@ -27,6 +32,8 @@ export function ReceiptFlow() {
   const [saved, setSaved] = useState<{ message: string; total: string | null } | null>(null);
   const [usage, setUsage] = useState<Usage | null>(null);
   const [reload, setReload] = useState(0);
+  // まとめて取り込み中（選んだ写真と、切ったときの知らせ）。null なら1枚の流れ
+  const [batch, setBatch] = useState<{ files: File[]; capMessage: string | null; key: number } | null>(null);
   // 画面を離れるときに捨てる URL（effect の後始末から今の値を読むため ref にも持つ）
   const imageUrlRef = useRef<string | null>(null);
 
@@ -54,6 +61,7 @@ export function ReceiptFlow() {
   }
 
   const restart = () => {
+    setBatch(null);
     setParsed(null);
     setImage(undefined);
     setSaved(null);
@@ -72,7 +80,16 @@ export function ReceiptFlow() {
     <div className="mx-auto max-w-xl p-4 sm:p-6 space-y-4">
       <h2 className="text-xl font-bold text-gray-900">レシートで登録</h2>
 
-      {saved ? (
+      {batch ? (
+        <ReceiptBatch
+          key={batch.key}
+          files={batch.files}
+          capMessage={batch.capMessage}
+          unlimited={!!usage?.unlimited}
+          onUsageChanged={() => setReload((n) => n + 1)}
+          onRestart={restart}
+        />
+      ) : saved ? (
         <div className="rounded-xl bg-green-50 p-4 text-sm text-green-800 space-y-3" role="status">
           <p className="font-medium">{saved.message}</p>
           {saved.total && <p data-testid="saved-month-total">{saved.total}</p>}
@@ -90,6 +107,11 @@ export function ReceiptFlow() {
             setParsed(r);
             setImage(r.image);
             setReload((n) => n + 1);
+          }}
+          onPickMany={(files) => {
+            // 10枚・残り回数で切る（選択 2 B・3 A）。切った分は知らせる
+            const cap = capBatch(files.length, usage);
+            setBatch({ files: files.slice(0, cap.take), capMessage: cap.message, key: Date.now() });
           }}
         />
       )}
