@@ -198,7 +198,7 @@ export function ReceiptCapture({ usage, onParsed, onPickMany }: Props) {
                 accept="image/*"
                 multiple
                 className="sr-only"
-                aria-label="レシートの写真（まとめて）"
+                aria-label="レシート写真をまとめて選ぶ"
                 onChange={(e) => {
                   const files = Array.from(e.target.files ?? []);
                   // 同じ写真を選び直しても onChange が来るように空にしておく

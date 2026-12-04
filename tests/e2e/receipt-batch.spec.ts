@@ -91,7 +91,7 @@ const rows = (page: Page) => page.getByTestId("batch-row");
 test("M0 ボタンは2つ: 撮る（1枚・カメラ）と写真からまとめて（複数・カメラ指定なし）", async ({ page }) => {
   await start(page, "m0");
   const one = page.getByLabel("レシートの写真", { exact: true });
-  const many = page.getByLabel("レシートの写真（まとめて）");
+  const many = page.getByLabel("レシート写真をまとめて選ぶ");
   await expect(one).toHaveAttribute("capture", "environment");
   await expect(one).not.toHaveAttribute("multiple", /.*/);
   await expect(many).toHaveAttribute("multiple", /.*/);
@@ -104,7 +104,7 @@ test("M0 ボタンは2つ: 撮る（1枚・カメラ）と写真からまとめ�
 test("M1 3枚 → 全部読む（1枚失敗）→ 一覧で直す・外す・読み直す → まとめて保存", async ({ page }) => {
   await start(page, "m1");
   await routeParse(page, [receipt("八百屋 青山", 300), receipt("パン屋 表参道", 450), "fail", receipt("本屋 渋谷", 1200)]);
-  await page.getByLabel("レシートの写真（まとめて）").setInputFiles(await photos(3));
+  await page.getByLabel("レシート写真をまとめて選ぶ").setInputFiles(await photos(3));
 
   // 先に全部読む: 読み終わるまで保存は押せない（進み具合が出る）
   await expect(page.getByTestId("batch-ready")).toContainText("2枚を読みました");
@@ -133,7 +133,7 @@ test("M1 3枚 → 全部読む（1枚失敗）→ 一覧で直す・外す・読
   // 読めなかった1枚をもう一度読む → 一覧に入る
   await page.getByRole("button", { name: "もう一度読む" }).click();
   await expect(rows(page)).toHaveCount(3);
-  await expect(page.getByText(/読めなかった写真/)).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "読めなかった写真" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "まとめて保存（2件）" })).toBeEnabled();
 
   await page.getByRole("button", { name: "まとめて保存（2件）" }).click();
@@ -153,7 +153,7 @@ test("M1 3枚 → 全部読む（1枚失敗）→ 一覧で直す・外す・読
 test("M2 残り回数（1日5枚）より多く選ぶ → 先頭5枚だけ読み、外した枚数を知らせる", async ({ page }) => {
   await start(page, "m2");
   await expect(page.getByTestId("receipt-remaining")).toHaveText("今日あと 5 枚 ／ 今月あと 30 枚");
-  await page.getByLabel("レシートの写真（まとめて）").setInputFiles(await photos(7));
+  await page.getByLabel("レシート写真をまとめて選ぶ").setInputFiles(await photos(7));
   await expect(page.getByTestId("batch-cap")).toHaveText("今日はあと5枚まで読めます。選んだ7枚のうち先頭の5枚を読み、2枚を外しました。");
   await expect(page.getByTestId("batch-ready")).toContainText("5枚を読みました");
   await expect(rows(page)).toHaveCount(5);
@@ -163,7 +163,7 @@ test("M2 残り回数（1日5枚）より多く選ぶ → 先頭5枚だけ読み
 test("M3 読めなかった写真: 手入力する → 一覧に入る／捨てる → 消える。店名の無い行は保存できない", async ({ page }) => {
   await start(page, "m3");
   await routeParse(page, ["fail", "fail", { ...receipt("", 500), merchant: null } as unknown as ReturnType<typeof receipt>]);
-  await page.getByLabel("レシートの写真（まとめて）").setInputFiles(await photos(3));
+  await page.getByLabel("レシート写真をまとめて選ぶ").setInputFiles(await photos(3));
   await expect(page.getByText("読めなかった写真（2枚）")).toBeVisible();
   await expect(rows(page)).toHaveCount(1);
 
@@ -184,7 +184,7 @@ test("M3 読めなかった写真: 手入力する → 一覧に入る／捨て�
 
   // 2枚目: 捨てる
   await page.getByRole("button", { name: "捨てる" }).click();
-  await expect(page.getByText(/読めなかった写真/)).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "読めなかった写真" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "まとめて保存（1件）" }).click();
   await expect(page.getByTestId("batch-saved")).toContainText("1件 ¥380 を保存しました");
