@@ -22,13 +22,14 @@
  * 守り:
  *   - 登録が無いメールでも、在るときと同じ返事（誰が使っているかを探らせない）
  *   - 合言葉は1回だけ・期限つき（Supabase の Email OTP の期限。本番も既定の1時間）
- *   - リンクの origin は本番では固定（Host を偽ったリンクを送らせない）
+ *   - リンクの origin は本番では固定（Host を偽ったリンクを送らせない）。固定の値は lib/app-origin.ts
+ *     （環境変数 APP_ORIGIN、無ければ今の本番の URL。mywork#1729 K1）
  *   - 同じメール・同じ IP からの受付の回数に上限（インスタンスごとのメモリ）
  */
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { productionOrigin } from "@/lib/app-origin";
 
-export const PRODUCTION_ORIGIN = "https://kakebo-omega.vercel.app";
 export const RESET_PATH = "/reset-password";
 export const MIN_PASSWORD_LENGTH = 8;
 export const MAX_PASSWORD_LENGTH = 72; // Supabase Auth（bcrypt）が扱える上限
@@ -87,9 +88,10 @@ export function readResetConfig(env: Record<string, string | undefined> = proces
 
 /**
  * リンクに使う origin。本番は固定（Host ヘッダから作らない）、プレビュー・ローカルはリクエストの origin。
+ * 本番の値は環境変数 APP_ORIGIN（無ければ今の URL）。置き場を移して URL が変わってもコードを直さないため（#1729 K1）。
  */
 export function resolveResetOrigin(requestOrigin: string, env: Record<string, string | undefined> = process.env): string {
-  if (env.VERCEL_ENV === "production") return PRODUCTION_ORIGIN;
+  if (env.VERCEL_ENV === "production") return productionOrigin(env);
   return requestOrigin.replace(/\/+$/, "");
 }
 

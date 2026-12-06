@@ -6,7 +6,6 @@
 
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  PRODUCTION_ORIGIN,
   PasswordResetError,
   confirmPasswordReset,
   readResetConfig,
@@ -15,6 +14,7 @@ import {
   resolveResetOrigin,
   type ResetConfig,
 } from "@/lib/auth/password-reset";
+import { DEFAULT_PRODUCTION_ORIGIN } from "@/lib/app-origin";
 
 const config: ResetConfig = {
   supabaseUrl: "http://127.0.0.1:54321",
@@ -130,8 +130,18 @@ describe("受付", () => {
   });
 
   it("本番のリンクは Host に関係なく固定の origin", () => {
-    expect(resolveResetOrigin("https://evil.example", { VERCEL_ENV: "production" })).toBe(PRODUCTION_ORIGIN);
+    expect(resolveResetOrigin("https://evil.example", { VERCEL_ENV: "production" })).toBe(DEFAULT_PRODUCTION_ORIGIN);
     expect(resolveResetOrigin("https://kakebo-git-x.vercel.app/", { VERCEL_ENV: "preview" })).toBe("https://kakebo-git-x.vercel.app");
+  });
+
+  it("本番で APP_ORIGIN があれば、そちらの origin でリンクを作る（置き場を移したとき。#1729 K1）", () => {
+    const env = { VERCEL_ENV: "production", APP_ORIGIN: "https://kakebo.frural.jp/" };
+    expect(resolveResetOrigin("https://evil.example", env)).toBe("https://kakebo.frural.jp");
+  });
+
+  it("プレビューでは APP_ORIGIN があってもリクエストの origin（本番の URL でプレビューのリンクを送らない）", () => {
+    const env = { VERCEL_ENV: "preview", APP_ORIGIN: "https://kakebo.frural.jp" };
+    expect(resolveResetOrigin("https://kakebo-git-x.vercel.app", env)).toBe("https://kakebo-git-x.vercel.app");
   });
 });
 

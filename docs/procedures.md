@@ -1,6 +1,6 @@
 # 運用手順書（本番の家計簿 kakebo）
 
-最終更新: 2026-10-25（mywork#764 ⑤）
+最終更新: 2026-12-06（10. 置き場を移す、mywork#1729 K1）。1.〜7. は 2026-10-25（mywork#764 ⑤）
 
 本番を動かし続けるための手順を1か所にまとめたもの。開発環境の立ち上げとテストは `README.md`、経緯と細かい決定は `../docs/procedures.md`・`../docs/log.md`（app リポの外、kakebo_next/docs）。
 **値（鍵・パスワード・金額）はこのファイル・git・Issue に書かない。**
@@ -142,3 +142,76 @@
     SELECT code, count(*) FROM receipt_parse_logs, unnest(warning_codes) AS code GROUP BY 1 ORDER BY 2 DESC;
     ```
 - 写真は本番に残していない（12/03 確認: Supabase Storage のバケット 0・ファイル 0。コードも画像をメモリだけで扱う）。過去のレシートを評価に使うことはできないので、評価セットは本人が新しく置く
+
+## 10. 置き場を移す（すぐ移せる作り。mywork#1729 K1、2026-12-06）
+本人の決定（#1729 の 6）: **Vercel は当面 Hobby（無料）のまま・すぐ移せる作りにしておく**。有料の人が出てきたら有料プランへ。ここはそのときの手順。**プランを変える・プロジェクトを動かすのは本人**（AI はしない）。
+
+### 10.1 いまのプラン（2026-12-06、読むだけの `vercel api` で確かめた）
+| もの | Vercel のアカウント／チーム | プラン | 本番の URL |
+|---|---|---|---|
+| 家計簿 `kakebo` | 個人側（`ryusei-uedas-projects`。CLI は `-Q ~/.vercel-personal`） | **Hobby** | https://kakebo-omega.vercel.app |
+| CompanyBrain `tenant-rag-learning-app` | frural チーム（`frural`。ふつうの `vercel`） | **Hobby** | https://company.frural.jp |
+
+- 確かめ方（読むだけ。プランは変わらない）:
+  `vercel api /v2/teams/ryusei-uedas-projects -Q ~/.vercel-personal`・`vercel api /v2/teams/frural` の `billing.plan`
+- Vercel の規約では Hobby は個人・非商用だけ。課金を始める前に Pro（$20／月・1席。$20 分の使用量込み）にする — [Hobby](https://vercel.com/docs/plans/hobby)・[Pro](https://vercel.com/docs/plans/pro-plan)
+
+### 10.2 本番の URL は環境変数 `APP_ORIGIN`
+- コードの中で本番の URL を使うのは、パスワード再設定のメールのリンクだけ（`src/lib/app-origin.ts` → `src/lib/auth/password-reset.ts`）
+- `APP_ORIGIN`（Production だけ。例 `https://kakebo.frural.jp`）が無い・空・形がおかしい（http・パスつきなど）ときは今の https://kakebo-omega.vercel.app を使う。形がおかしいときはログに1行（値は出さない）
+- AI との接続（`/api/mcp` の OAuth の案内）は、来たリクエストの Host から URL を作るので、移しても直しは要らない
+- 画面のリンク・ログイン後の行き先は相対パスなので、移しても直しは要らない
+
+### 10.3 要る環境変数（名前だけ。値はここ・git・Issue に書かない）
+本番（Production）。Vercel の kakebo → Settings → Environment Variables。名前の一覧は `vercel env ls production -Q ~/.vercel-personal`（値は出ない。`~/Mywork/dev/kakebo_next/app` の中で打つ）
+
+| 名前 | 何のため | 無いとき | 12/06 本番に |
+|---|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL`・`NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase（ログイン・データ） | 動かない | ある |
+| `DATABASE_URL` | Prisma から DB（Supavisor 6543） | 動かない | ある |
+| `CRON_SECRET` | 毎日の定期の自動作成（vercel.json の crons） | 定期の自動作成が止まる | ある |
+| `OWNER_USER_IDS` | 本人のアカウント（上限なし） | 本人にも上限がかかる | ある |
+| `RECEIPT_PARSER`・`RECEIPT_MODEL`・`RECEIPT_PROVIDER_ORDER` | レシートを読む AI の選び方 | 既定の AI | ある |
+| `ANTHROPIC_API_KEY`・`OPENROUTER_API_KEY` | レシート・チャット・決算の AI | AI の機能が止まる | ある |
+| `CHAT_MODEL`・`CLOSING_MODEL` | チャット・決算の AI の型 | コードの既定 | 無い（既定で動く） |
+| `RECEIPT_QUOTA_USER_DAY`・`RECEIPT_QUOTA_USER_MONTH`・`RECEIPT_QUOTA_GLOBAL_MONTH`・`CHAT_QUOTA_USER_DAY`・`CLOSING_QUOTA_USER_MONTH` | 回数の上限 | コードの既定（5・30・3000・30・3） | 無い（既定で動く） |
+| `NEXT_PUBLIC_GOOGLE_CLIENT_ID`・`NEXT_PUBLIC_GOOGLE_LOGIN` | Google でログイン（`on` のときだけボタンを出す） | ボタンを出さない | ID だけある |
+| `WIDGET_TOKEN`・`WIDGET_USER_ID` | iPhone のウィジェット | ウィジェットが 401 | ある |
+| `RESEND_API_KEY`・`MAIL_FROM`・`SUPABASE_SERVICE_ROLE_KEY` | パスワード再設定のメール（8.） | 画面が「送れない」と出す | **無い**（#1729 K6 で本人が入れる） |
+| `APP_ORIGIN` | 本番の URL（10.2） | 今の kakebo-omega.vercel.app | 無い（今は要らない） |
+
+- Vercel が自分で入れるもの（入れなくてよい）: `VERCEL_ENV`・`NODE_ENV`
+- 手元のスクリプトだけが使うもの（Vercel には入れない）: `OWNER_ID`・`DRILL_USER_ID`・`AGE_IDENTITY`・`SERVICE_ROLE_KEY`（バックアップ・復元テスト・MCP の試し）、`KAKEBO_URL`（見張り `scripts/monitor/check.sh` の URL）
+
+### 10.4 A: 個人側のまま Pro に上げる（URL・環境変数はそのまま）
+1. 本人: Vercel に個人側のアカウントでログイン → チーム「Ryusei Ueda's projects」→ Settings → Billing → Plan の **Upgrade** → カードを入れて Confirm and Upgrade（Pro の試用期間もある）
+2. 確かめる（AI でよい。読むだけ）: `vercel api /v2/teams/ryusei-uedas-projects -Q ~/.vercel-personal` の `billing.plan` が `pro`
+3. URL・環境変数・Supabase・見張りは変えなくてよい。次のデプロイも今までどおり（1.）
+
+### 10.5 B: frural のチームへ移す（CompanyBrain と1つの請求にまとめる）
+⚠ 先に決めること・気をつけること
+- **個人側と frural チームは別の Vercel アカウント**（ログインが別）。「Transfer Project」は移す元のオーナーで、移す先のメンバーである必要がある。frural チームが Hobby のあいだはメンバーを足せない → **先に frural チームを Pro にする**か、別アカウント間の譲渡（Claim Deployments・譲渡の申請は24時間有効）を使う — [Transferring projects](https://vercel.com/docs/projects/transferring-projects)
+- 移す先に支払い方法が要る
+- **frural チームの Vercel はコミットの作者が ryuseiueda-crypto でないと Blocked になる**（dev/CLAUDE.md「デプロイ」）。app リポのコミットの作者は ryusei2790 なので、移すなら app リポの作者を crypto に固定して pre-push hook（`~/Mywork/.claude/githooks/vercel-crypto`）の対象に足すか、GitHub の連携を見直す。決めてから移す
+- `*.vercel.app` の URL が変わるかは公式に書いていない。変わってもよいように `APP_ORIGIN`（10.2）と下の「URL が変わったとき」で済むようにしてある。独自ドメイン（例 `kakebo.frural.jp`）を付けると、この先どこへ移しても URL は変わらない
+
+手順（本人。AI は手順と確かめだけ）
+1. frural チームを Pro にする（10.4 と同じ画面を frural チームで）
+2. 個人側の kakebo → Settings → General → **Transfer Project** → 移す先に frural を選ぶ → 出てくるドメイン・環境変数の一覧を見て Transfer（止まらずに移る。10秒〜10分）
+   - 一緒に移る: デプロイ・環境変数（vercel.json の `env` 以外。このリポは使っていない）・ドメイン・Git の連携・cron・関数のリージョン
+   - 移らない: 連携（Integrations）・ログ・使用量（0 から）。連携は移したあと入れ直す
+3. 確かめる（AI。読むだけ）: `vercel env ls production --scope frural`（名前が 10.3 と同じか）、`vercel api /v9/projects/kakebo/domains?teamId=frural`（URL）
+4. URL が変わったら下の「URL が変わったとき」
+5. 小さな PR をマージして新しい置き場でデプロイ → main の Vercel の状態（1.）→ `/api/health` を1回
+6. 手順書の `-Q ~/.vercel-personal`・`--global-config ~/.config/vercel-personal` を frural 側の書き方に直す PR
+
+### 10.6 URL が変わったとき（B で URL が変わった・独自ドメインを付けた）
+| どこ | 何をする | 誰 |
+|---|---|---|
+| Vercel の環境変数 `APP_ORIGIN`（Production） | 新しい URL を入れる: `printf 'https://<新しいホスト>' \| vercel env add APP_ORIGIN production`（個人側なら `-Q ~/.vercel-personal` を付ける）→ 小さな PR のマージで反映 | 本人（AI が1行を用意） |
+| Supabase → Authentication → URL Configuration | Site URL を新しい URL に、Redirect URLs に新しい URL を足す（古い URL は1か月ほど残す）。AI との接続（OAuth）とログインの戻り先 | 本人 |
+| Google Cloud の OAuth クライアント | Google ログインを `on` にしているなら、承認済みの JavaScript 生成元に新しい URL | 本人 |
+| 見張り | `scripts/monitor/check.sh` の `KAKEBO_URL` の既定を直す PR（launchd は `bash scripts/monitor/setup.sh` で入れ直し） | AI |
+| iPhone のウィジェット | `scripts/widget/kakebo-widget.js` の URL 2か所を直す PR → 本人が Scriptable に貼り直す | AI → 本人 |
+| AI との接続を使っている人 | 新しい `<URL>/api/mcp` を登録し直してもらう（今は本人だけ） | 本人 |
+| 手順書 | この docs/procedures.md の本番 URL | AI |
