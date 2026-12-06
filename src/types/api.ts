@@ -43,6 +43,8 @@ export type ErrorCode =
   | "RATE_LIMITED"
   | "AI_UNAVAILABLE"
   | "CANCELLED"
+  /** 機能の準備（DB の migration など）がまだ。何もしていない（退会 K4） */
+  | "NOT_READY"
   | "INTERNAL_ERROR";
 
 // ─── Transactions ─────────────────────────────────────

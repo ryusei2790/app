@@ -83,7 +83,10 @@ function subscribeHash(onChange: () => void) {
   return () => window.removeEventListener("hashchange", onChange);
 }
 
-export function SettingsView() {
+/**
+ * @param isOwner 本人（管理者、OWNER_USER_IDS）か。退会のボタンを出さないために使う（サーバーの page から渡す）
+ */
+export function SettingsView({ isOwner = false }: { isOwner?: boolean }) {
   const hashTab = useSyncExternalStore(subscribeHash, () => (window.location.hash === "#ai" ? "ai" : null), () => null);
   const [chosenTab, setTab] = useState<Tab | null>(null);
   const tab: Tab = chosenTab ?? hashTab ?? "accounts";
@@ -280,7 +283,7 @@ export function SettingsView() {
       </div>
 
       {/* ─── データと書き出し（mywork#425 第2弾） ─────────── */}
-      {tab === "data" && <DataPanel />}
+      {tab === "data" && <DataPanel canDeleteAccount={!isOwner} />}
 
       {/* ─── データの流れ（何が外に出るか。mywork#425 第1弾） ─────────── */}
       {tab === "data-flow" && <DataFlowTable />}

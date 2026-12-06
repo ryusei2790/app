@@ -111,6 +111,16 @@
 - 手元で通す: `npm test`（tests/unit/password-reset.test.ts）、`npm run test:db`（tests/api/password-reset-api.test.ts、本物のローカル Supabase で受付→リンク→新しいパスワードでログイン）、`npm run test:e2e`（tests/e2e/password-reset.spec.ts、375px、メールの設定なし）
 
 
+## 退会（アカウントごと消す。mywork#1729 K4、2026-12-06）
+- 入口: 設定 →「データと書き出し」の一番下「退会（アカウントごと消す）」→ ①完全形式を保存 → ②「退会」と入力 → ③退会する → /login?deleted=done。API は `POST /api/v1/account/delete-account`（本文 `{ "confirm": "退会" }`）、本体 `src/lib/account/delete-account.ts`
+- 消すもの: 全削除と同じ帳簿（deleteAllData）＋ auth のユーザー。アプリの表はどれも `auth.users` を ON DELETE CASCADE で参照しているので、profiles・決算日の設定・要望・読み取り回数の記録・MCP の記録・ログインの記録（sessions・identities）も一緒に消える。**1つのトランザクション**なので、途中で失敗すれば何も消えない
+- 消し方は DB の関数 `app_private.delete_own_account()`（migration `20261206000000_delete_own_account.sql`。SECURITY DEFINER・引数なしで auth.uid() の本人だけ・API に出していないスキーマ）。service_role の鍵は使わない
+- 本番で動かすには migration を当てる（2. の手順。`supabase db push --dry-run` に `20261206000000_delete_own_account.sql` の1本だけが出ることを確かめてから push）。**当てる前に押されても 503「準備ができていません（何も消えていません）」で何も消えない**
+- 管理者（`OWNER_USER_IDS`）は画面にボタンが出ず、API も 403。管理者のアカウントを消すときは Supabase の画面（Authentication → Users）から本人が消す
+- 消したあとも残るもの: 定期バックアップ（Google Drive・暗号化、K3 がマージされれば全員分・約半年＝26本）の中。プライバシーに書く（K5）。ほかに Vercel・Anthropic に残るのはログだけ（お金のデータの中身はログに出していない）
+- Stripe（K9）ができたら: route の「（K9）」の行で、消す前に解約を呼ぶ。解約に失敗したら消さない
+- 手元で通す: `npm test`（tests/unit/delete-account.test.ts）、`npm run test:db`（tests/api/delete-account-api.test.ts）、`npm run test:e2e`（tests/e2e/delete-account.spec.ts、375px）
+
 ## 9. レシートの評価（評価セットと読み取りの記録。mywork#1680 ⑩ KP3、2026-12-03）
 - **評価セットは手元だけ**。このリポは公開なので、本人のレシートの写真と正解はリポに入れない。置き場所は `~/.local/share/kakebo-receipt-eval/`（リポの中のフォルダを渡すとスクリプトが止まる）
   ```
