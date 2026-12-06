@@ -16,7 +16,7 @@ import { backupDateOf, selectToDelete } from "@/lib/backup/weekly";
 export type WeeklyDeps<C> = {
   /** 中身を作って暗号化する。counts はログ用の件数（中身は出さない） */
   build: () => Promise<{ data: Uint8Array; counts: C }>;
-  /** 置くファイル名（YYYY-MM-DD_kakebo-full.json.age） */
+  /** 置くファイル名（YYYY-MM-DD_kakebo-all.json.age） */
   name: string;
   /** name で置く（書きかけが同期されないよう、実装側で別名→rename） */
   write: (name: string, data: Uint8Array) => Promise<void>;

@@ -1,7 +1,8 @@
 /**
  * @file lib/backup/weekly.ts
  * @description 週1の定期バックアップ（mywork#764 ②、設計書 kakebo_next/docs/2026-10-24_定期バックアップ_設計.md）の純粋な部品。
- *   - ファイル名: `YYYY-MM-DD_kakebo-full.json.age`（日付は JST）
+ *   - ファイル名: `YYYY-MM-DD_kakebo-all.json.age`（日付は JST。全員分、mywork#1729 K3）。
+ *     12/06 までの本人の分だけのファイル `YYYY-MM-DD_kakebo-full.json.age` もバックアップとして数え、26本の中に入れる
  *   - 暗号化・復号: age（age-encryption。age CLI と同じ形式なので `age -d -i 鍵` でも戻せる）
  *   - 間引き: 半年分（週1で KEEP_COUNT=26 本）を残す。正常に取れて置けたのを確かめた回だけ、超えた分の一番古い1本を消す
  *     （mywork#1730 本人 12/06「半年分くらいは残しておこう。バックアップが正常に取得できたら一番古いバックアップを一つ消す」。
@@ -12,11 +13,13 @@
 import { Decrypter, Encrypter } from "age-encryption";
 import { todayJst } from "@/lib/date/jst";
 
-export const BACKUP_SUFFIX = "_kakebo-full.json.age";
+/** 全員分のファイルの名前の後ろ（mywork#1729 K3 から） */
+export const BACKUP_SUFFIX = "_kakebo-all.json.age";
 /** 残す本数。週1なので約半年分（mywork#1730） */
 export const KEEP_COUNT = 26;
 
-const NAME_RE = /^(\d{4})-(\d{2})-(\d{2})_kakebo-full\.json\.age$/;
+// 前の本人だけの kakebo-full も数える（消すのも26本を超えたときの一番古い1本だけ。名前で区別しない）
+const NAME_RE = /^(\d{4})-(\d{2})-(\d{2})_kakebo-(?:full|all)\.json\.age$/;
 
 /** その日のバックアップのファイル名（JST の日付） */
 export function backupFileName(now: Date): string {
@@ -39,7 +42,8 @@ export function selectToDelete(names: string[]): string[] {
   const dates = [...new Set(names)]
     .map((name) => ({ name, date: backupDateOf(name) }))
     .filter((f): f is { name: string; date: string } => f.date !== null)
-    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    // 同じ日に kakebo-full と kakebo-all があるときは名前で並べる（full が先＝古い方として先に消える）
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.name < b.name ? 1 : a.name > b.name ? -1 : 0));
   return dates.length > KEEP_COUNT ? [dates[0].name] : [];
 }
 
