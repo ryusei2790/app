@@ -19,7 +19,7 @@ LA="$HOME/Library/LaunchAgents"
 git -C "$REPO" fetch -q origin main
 [ -d "$WT" ] || git -C "$REPO" worktree add -q --detach "$WT" origin/main
 cd "$WT" && git checkout -q --detach origin/main
-npm ci --silent && npx prisma generate >/dev/null && shasum package-lock.json | cut -c1-40 > node_modules/.lock-hash
+npm ci --silent && npx prisma generate >/dev/null && cat package-lock.json prisma/schema.prisma | shasum | cut -c1-40 > node_modules/.lock-hash
 
 # 2. age の鍵
 mkdir -p "$CONF"
@@ -56,7 +56,7 @@ python3 - <<'PY'
 import json, os
 p = os.path.expanduser("~/.claude/settings.json")
 d = json.load(open(p))
-line = "mywork#764 の kakebo 定期バックアップは本人承認済み: キーチェーン kakebo-supabase-db の読み取りと、本番 DB（vqimpbelkydklhuhhdpg）の本人のユーザーの行の読み取りだけを行う scripts/backup/weekly-backup.ts（run.sh）の実行（中身はログに出さず age で暗号化して Google Drive の 家計簿バックアップ/ に置く）。対象外: 本番 DB への書き込み・他のプロジェクト"
+line = "mywork#764 の kakebo 定期バックアップは本人承認済み: キーチェーン kakebo-supabase-db の読み取りと、本番 DB（vqimpbelkydklhuhhdpg）の全員の行（auth.users の id・メールと、各人の帳簿）の読み取りだけを行う scripts/backup/weekly-backup.ts（run.sh。--dry-run 含む）の実行（中身はログに出さず age で暗号化して Google Drive の 家計簿バックアップ/ に置く。mywork#1729 K3 で全員分に）。対象外: 本番 DB への書き込み・他のプロジェクト"
 a = d.setdefault("autoMode", {}).setdefault("allow", [])
 if line not in a:
     a.append(line); json.dump(d, open(p, "w"), ensure_ascii=False, indent=2); print("autoMode.allow に1行足しました")

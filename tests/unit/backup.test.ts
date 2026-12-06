@@ -25,9 +25,14 @@ describe("暗号化", () => {
 
 describe("ファイル名", () => {
   it("JST の日付で付ける（UTC の前日 15:30 は JST の翌日）", () => {
-    expect(backupFileName(new Date("2026-10-24T15:30:00Z"))).toBe("2026-10-25_kakebo-full.json.age");
-    expect(backupDateOf("2026-10-25_kakebo-full.json.age")).toBe("2026-10-25");
+    expect(backupFileName(new Date("2026-10-24T15:30:00Z"))).toBe("2026-10-25_kakebo-all.json.age");
+    expect(backupDateOf("2026-10-25_kakebo-all.json.age")).toBe("2026-10-25");
     expect(backupDateOf("メモ.txt")).toBeNull();
+  });
+
+  it("12/06 までの本人だけのファイル（kakebo-full）もバックアップとして数える（mywork#1729 K3）", () => {
+    expect(backupDateOf("2026-12-06_kakebo-full.json.age")).toBe("2026-12-06");
+    expect(backupDateOf("2026-12-06_kakebo-other.json.age")).toBeNull();
   });
 });
 
@@ -50,7 +55,7 @@ describe("間引き（半年分＝26本を残し、超えたら一番古い1本�
 
   it("多くても1回に消すのは一番古い1本だけ（並び順に関係なく日付で選ぶ）", () => {
     const names = weekly(40);
-    expect(selectToDelete([...names].reverse())).toEqual(["2025-01-05_kakebo-full.json.age"]);
+    expect(selectToDelete([...names].reverse())).toEqual(["2025-01-05_kakebo-all.json.age"]);
   });
 
   it("同じ名前が重なっても1本と数える", () => {
@@ -59,8 +64,20 @@ describe("間引き（半年分＝26本を残し、超えたら一番古い1本�
   });
 
   it("バックアップの名前でないファイルには触らず、数にも入れない", () => {
-    const names = [...weekly(26), "README.txt", ".2025-01-05_kakebo-full.json.age.tmp"];
+    const names = [...weekly(26), "README.txt", ".2025-01-05_kakebo-all.json.age.tmp"];
     expect(selectToDelete(names)).toEqual([]);
     expect(selectToDelete(["README.txt", ...weekly(27)])).toEqual([weekly(1)[0]]);
+  });
+
+  it("前の kakebo-full と新しい kakebo-all を合わせて26本。超えたら一番古い（kakebo-full）から1本（mywork#1729 K3）", () => {
+    const old = Array.from({ length: 8 }, (_, i) => `2025-0${Math.floor(i / 4) + 1}-1${i % 4}_kakebo-full.json.age`);
+    const all = weekly(26).map((n) => n.replace(/^2025-/, "2026-"));
+    expect(selectToDelete([...old.slice(0, 1), ...all.slice(0, 25)])).toEqual([]);
+    expect(selectToDelete([...old, ...all])).toEqual([old[0]]);
+  });
+
+  it("同じ日に両方あるときは kakebo-full を先に（古い形を先に消す）", () => {
+    const names = [...weekly(26).slice(1), "2025-01-05_kakebo-all.json.age", "2025-01-05_kakebo-full.json.age"];
+    expect(selectToDelete(names)).toEqual(["2025-01-05_kakebo-full.json.age"]);
   });
 });
