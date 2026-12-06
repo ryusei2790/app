@@ -11,7 +11,7 @@ import { LandingPage } from "@/components/lp/LandingPage";
 
 export const metadata: Metadata = {
   title: "カレンダー家計簿 — 1か月の支出がひと目で分かる",
-  description: "手入力・レシートの写真・クレカ明細（CSV）で記録して、1か月の支出がカレンダーで見える家計簿。公開のお知らせを受付中。",
+  description: "手入力・レシートの写真・クレカ明細（CSV）で記録して、1か月の支出がカレンダーで見える家計簿。無料で新規登録できます。",
   openGraph: {
     title: "カレンダー家計簿 — 1か月の支出がひと目で分かる",
     description: "手入力・レシートの写真・クレカ明細で記録して、1か月の支出がカレンダーで見える。",

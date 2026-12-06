@@ -3,11 +3,12 @@
  * @description 広告から来た未ログインの人に見せる着地ページ（mywork#878）。スマホ 390px の1カラムが前提。
  * 画面の見本はここに書いたダミーの数字だけで描く（本人の家計データ・本番 DB は使わない）。
  * いちばん上の右に「ログイン」（mywork#1680 ⑨ KUP12・KU14。前はいちばん下の高さ 16px のリンクだけで、使っている人が探していた）。
+ * 新規登録を開く（mywork#1729 K7）: 前の「公開のお知らせを受け取る」（事前登録のフォーム）を「新規登録」のボタン（/signup）に替えた。
+ * 事前登録の API・表・社長の画面は受付済みの人のために残す（入口からは送れない。戻すときはこの変更を戻すだけ）。
  */
 
 import Link from "next/link";
 import { LpViewBeacon } from "./LpViewBeacon";
-import { WaitlistForm } from "./WaitlistForm";
 
 // 中の標準3つ（手入力・レシート・決算）の順に並べる（mywork#1680 ⑨ KUP12・KU14。文面は本人の OK 後）
 const FEATURES = [
@@ -74,9 +75,13 @@ export function LandingPage() {
             1か月の支出が、<br />カレンダーでひと目で分かる家計簿
           </h1>
           <p className="text-sm text-gray-600">手入力・レシートの写真・クレカ明細（CSV）で記録して、月末は決算で振り返ります。</p>
-          <a href="#waitlist" className="inline-block w-full rounded-lg bg-blue-600 py-3 text-base font-bold text-white">
-            公開のお知らせを受け取る
-          </a>
+          <Link
+            href="/signup"
+            className="inline-block w-full rounded-lg bg-blue-600 py-3 text-base font-bold text-white"
+            data-testid="lp-signup-hero"
+          >
+            新規登録（無料）
+          </Link>
         </section>
 
         <DemoCalendar />
@@ -93,10 +98,16 @@ export function LandingPage() {
           ))}
         </section>
 
-        <section className="space-y-3">
-          <h2 className="text-center text-lg font-bold text-gray-900">いまは準備中です</h2>
-          <p className="text-center text-sm text-gray-600">公開したらメールで1回だけお知らせします。</p>
-          <WaitlistForm id="waitlist" />
+        <section className="space-y-3 rounded-xl bg-white p-5 text-center shadow-sm">
+          <h2 className="text-lg font-bold text-gray-900">無料で始める</h2>
+          <p className="text-sm text-gray-600">メールアドレスとパスワードで登録できます。届いた確認メールのリンクを押すと使えます。</p>
+          <Link
+            href="/signup"
+            className="inline-block w-full rounded-lg bg-blue-600 py-3 text-base font-bold text-white"
+            data-testid="lp-signup-bottom"
+          >
+            新規登録（無料）
+          </Link>
         </section>
 
         <footer className="flex justify-center gap-4 pb-4 text-xs text-gray-500">

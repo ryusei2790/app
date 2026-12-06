@@ -4,6 +4,9 @@
  * 登録後は確認メールを送信し、メール確認後にログイン可能になる。
  * ?next=（AI 接続の同意画面から来たとき。mywork#882）があれば、確認後・登録後にそこへ戻す（中のパスだけ: lib/safe-next.ts）。
  * エラーと入れる前の確かめは日本語（lib/auth/error-message.ts。mywork#1680 ⑨ KUP12・KU12）。
+ * 規約とプライバシーポリシーへの同意のチェック（mywork#1729 K7）: チェックしないと Supabase に送らない。
+ * 一文（「押すと同意したことになります」）でなくチェックにしたのは、レシートの画像を海外（Anthropic 米国）の AI に送るため、
+ * 同意を本人の操作として残せる形にするため（推しと理由は kakebo_next/docs/log.md の 2026-12-06 K7）。
  */
 
 "use client";
@@ -15,11 +18,15 @@ import { createClient } from "@/lib/supabase/client";
 import { safeNextPath } from "@/lib/safe-next";
 import { authErrorMessage, checkAuthInput, SIGNUP_MIN_PASSWORD } from "@/lib/auth/error-message";
 
+/** 同意のチェックが無いまま押したときの文（E2E の OS2 と同じ文） */
+const SIGNUP_CONSENT_REQUIRED = "利用規約とプライバシーポリシーへの同意にチェックを入れてください。";
+
 export default function SignupPage() {
   const router = useRouter();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [agree, setAgree] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -36,6 +43,12 @@ export default function SignupPage() {
     const invalid = checkAuthInput(email, password, "signup");
     if (invalid) {
       setError(invalid);
+      return;
+    }
+    // 同意はボタンを押せなくするのではなく、押したときに日本語で知らせる（なぜ押せないのか分からなくならないように）。
+    // 入力の誤りを先に出し、全部そろってから同意を確かめる
+    if (!agree) {
+      setError(SIGNUP_CONSENT_REQUIRED);
       return;
     }
     setLoading(true);
@@ -145,6 +158,21 @@ export default function SignupPage() {
               placeholder="••••••••"
             />
           </div>
+
+          {/* ラベルごと押せる大きさ（44px 以上。tap-text.spec の T2）。リンクは別タブにせず、そのまま読みに行ける */}
+          <label className="flex min-h-11 items-start gap-2 py-1 text-sm text-gray-700">
+            <input
+              type="checkbox"
+              checked={agree}
+              onChange={(e) => setAgree(e.target.checked)}
+              className="mt-0.5 h-5 w-5 shrink-0"
+            />
+            <span>
+              <Link href="/about/terms" className="text-blue-600 underline underline-offset-2">利用規約</Link>と
+              <Link href="/about/privacy" className="text-blue-600 underline underline-offset-2">プライバシーポリシー</Link>
+              に同意して登録する
+            </span>
+          </label>
 
           <button
             type="submit"
