@@ -74,3 +74,10 @@
 - 決めたこと: 大きさが違う＝置けていない → ok:false（消さない）。確かめられない（stat が拒まれる・時間切れ）→ バックアップは ok:true のまま `verified:false` で消さない（launchd の TCC で stat だけ拒まれた場合に毎週失敗の Issue が立たないように。消さない向きにだけずれる）。一覧が取れたときは台帳ではなく一覧で数える（台帳にだけ残った名前で多く数えて早く消さないため）
 - テスト: tests/unit/backup-run-weekly.test.ts（成功→一番古い1本だけ／26本以下は消さない／作る・置く・大きさ違いで失敗→消さない／確かめられない→消さない／一覧が取れないときは台帳で）、backup.test.ts の間引きを書き直し。npm test 612 pass
 
+
+## 2026-12-06 すぐ移せる作り（mywork#1729 K1、dev-3）
+- 何を: 本番の URL を `src/lib/app-origin.ts` の1か所に。環境変数 `APP_ORIGIN`（https の origin）があればそれ、無い・形がおかしいときは今の https://kakebo-omega.vercel.app。パスワード再設定のリンク（`password-reset.ts` の `PRODUCTION_ORIGIN` の直書き）をこれに替えた。テスト `tests/unit/app-origin.test.ts`・`password-reset.test.ts` に2件
+- なぜ: 本人の決定（#1729 の 6）「Vercel は当面 Hobby・すぐ移せるように」。frural チームへ移して URL が変わっても、環境変数1つで済むように
+- 決めたこと: 形がおかしい値（http・パスつき・ユーザー名つき）は使わず今の URL に戻す（入れ間違いで本番のリンクを壊さない・http のリンクを送らない）。プレビューは今までどおりリクエストの origin（APP_ORIGIN を見ない）
+- 手順書: docs/procedures.md 10.（いまのプラン・要る環境変数の名前・A 個人側を Pro に／B frural チームへ移す・URL が変わったとき）
+- 確かめたこと（読むだけ）: 家計簿の個人側も CompanyBrain の frural チームも **Hobby**（12/06 `vercel api` の billing.plan）
