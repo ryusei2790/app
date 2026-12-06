@@ -30,6 +30,15 @@ export default function AboutLayout({ children }: { children: React.ReactNode })
         </div>
       </header>
       <main className="mx-auto max-w-3xl px-4 py-6">{children}</main>
+      {/* 規約・プライバシーへの入口（mywork#1729 K5）。ログイン後は入口ページを通らないので、使い方・更新履歴から辿れるようにする */}
+      <footer className="mx-auto flex max-w-3xl gap-4 px-4 pb-8 text-xs text-gray-500">
+        <Link href="/about/terms" className="hover:underline">
+          利用規約
+        </Link>
+        <Link href="/about/privacy" className="hover:underline">
+          プライバシー
+        </Link>
+      </footer>
     </div>
   );
 }
