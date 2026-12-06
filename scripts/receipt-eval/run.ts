@@ -14,6 +14,8 @@
  * 使い方（procedures.md にも同じもの）:
  *   RECEIPT_PARSER=mock node_modules/.bin/tsx --tsconfig tsconfig.json scripts/receipt-eval/run.ts [評価フォルダ] [--limit N] [--dry-run]
  *   本物の AI（RECEIPT_PARSER=anthropic・openrouter）で読むときは --yes を付ける（1枚あたり数円〜十数円かかる）
+ *   AI を替えて比べるときは RECEIPT_MODEL を替える（例 claude-haiku-5-5 と claude-sonnet-5-5。mywork#1729 K2）。
+ *   Anthropic に直接つなぐ経路は費用を返さないので、トークン数と公表の単価（lib/receipt/pricing.ts）から見込みを出す
  */
 
 import { execFileSync } from "node:child_process";
@@ -28,6 +30,7 @@ import { validateReceiptImage } from "@/lib/receipt/image";
 import { readReceipt, ReceiptReadError } from "@/lib/receipt/parser";
 import { getReceiptProvider } from "@/lib/receipt/providers";
 import { draftOutcome } from "@/lib/receipt/outcome";
+import { estimateReceiptCostUsd } from "@/lib/receipt/pricing";
 import {
   CHECKS,
   evalRowsToCsv,
@@ -39,6 +42,8 @@ import {
 
 const PHOTO_EXT = new Set([".jpg", ".jpeg", ".png", ".webp", ".heic"]);
 const JPEG_QUALITY = 80;
+/** 円に直すときの為替（資料 2026-12-05 の 3章と同じ 1ドル=150円）。画面の目安だけに使う */
+const YEN_PER_USD = 150;
 
 interface Options {
   dir: string;
@@ -145,7 +150,8 @@ async function main() {
           draftStatus: outcome.draftStatus,
           warningCodes: outcome.warningCodes,
           checks: scoreReceipt(result.draft, answers[name] ?? {}),
-          costUsd: result.usage.costUsd,
+          // OpenRouter は費用を返す。Anthropic 直接は返さないので、トークン数と単価から見込む
+          costUsd: result.usage.costUsd ?? estimateReceiptCostUsd(result.model, result.usage.inputTokens, result.usage.outputTokens),
         });
       } catch (e) {
         const failure = e instanceof ReceiptReadError ? e.reason : "provider_error";
@@ -162,10 +168,12 @@ async function main() {
   const summary = summarizeEval(rows, answers);
   const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
   const resultsDir = path.join(options.dir, "results");
+  // 同じ提供元で AI だけ替えて比べるので、ファイル名にモデルも入れる（上書き・取り違えを防ぐ）
+  const tag = `${provider.name}_${provider.model.replace(/[^a-zA-Z0-9.-]/g, "-")}`;
   await mkdir(resultsDir, { recursive: true });
-  await writeFile(path.join(resultsDir, `${stamp}_${provider.name}.csv`), evalRowsToCsv(rows));
+  await writeFile(path.join(resultsDir, `${stamp}_${tag}.csv`), evalRowsToCsv(rows));
   await writeFile(
-    path.join(resultsDir, `${stamp}_${provider.name}.json`),
+    path.join(resultsDir, `${stamp}_${tag}.json`),
     JSON.stringify({ provider: provider.name, model: provider.model, ...summary }, null, 2)
   );
 
@@ -183,7 +191,10 @@ async function main() {
   if (codes.length > 0) console.log(`  警告の種類: ${codes.map(([code, n]) => `${code} ${n}`).join("・")}`);
   console.log(`  秒数: 中央値 ${summary.seconds.median?.toFixed(1) ?? "—"}・最大 ${summary.seconds.max?.toFixed(1) ?? "—"}`);
   if (summary.costUsd > 0) console.log(`  費用: $${summary.costUsd.toFixed(4)}`);
-  console.log(`結果: ${resultsDir}/${stamp}_${provider.name}.csv`);
+  if (summary.costUsdPerReceipt !== null) {
+    console.log(`  1枚あたり: $${summary.costUsdPerReceipt.toFixed(5)}（約${(summary.costUsdPerReceipt * YEN_PER_USD).toFixed(2)}円、1ドル=${YEN_PER_USD}円）`);
+  }
+  console.log(`結果: ${resultsDir}/${stamp}_${tag}.csv`);
 }
 
 main().catch((e) => {

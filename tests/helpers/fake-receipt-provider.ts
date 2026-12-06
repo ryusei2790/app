@@ -6,16 +6,20 @@
  * fakeReceipt.next で次の応答（JSON 文字列／失敗）を決め、fakeReceipt.calls で送られた中身を確かめる（P9）。
  */
 
+import type { UserPlan } from "@/lib/plan";
 import type { ReceiptProvider, ReceiptProviderInput } from "@/lib/receipt/providers/types";
 
 type Next = { kind: "text"; text: string } | { kind: "error" };
 
-export const fakeReceipt: { next: Next; calls: Omit<ReceiptProviderInput, "signal">[] } = {
+export const fakeReceipt: { next: Next; calls: Omit<ReceiptProviderInput, "signal">[]; plans: (UserPlan | undefined)[] } = {
   next: { kind: "error" },
   calls: [],
+  plans: [],
 };
 
-export function getReceiptProvider(): ReceiptProvider {
+/** 本物と同じ形で呼ばれる。渡された区分（本人／有料／無料）を plans に残し、AI の選び分けを API のテストで確かめる */
+export function getReceiptProvider(_env?: unknown, opts: { plan?: UserPlan } = {}): ReceiptProvider {
+  fakeReceipt.plans.push(opts.plan);
   return {
     name: "fake",
     model: "fake-model",

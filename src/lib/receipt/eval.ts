@@ -78,6 +78,8 @@ export interface EvalSummary {
   warningCodes: Record<string, number>;
   seconds: { median: number | null; max: number | null };
   costUsd: number;
+  /** 費用が分かった枚の平均（米ドル）。分かった枚が無ければ null（0円に見せない）。安い AI と高い AI の原価を比べるため（mywork#1729 K2） */
+  costUsdPerReceipt: number | null;
 }
 
 function median(values: number[]): number | null {
@@ -107,6 +109,8 @@ export function summarizeEval(rows: ReceiptEvalRow[], answers: Record<string, Re
     for (const code of row.warningCodes) warningCodes[code] = (warningCodes[code] ?? 0) + 1;
   }
   const seconds = rows.filter((row) => row.ok).map((row) => row.seconds);
+  const costed = rows.filter((row) => row.costUsd !== undefined);
+  const costUsd = rows.reduce((sum, row) => sum + (row.costUsd ?? 0), 0);
   return {
     photos: rows.length,
     succeeded: rows.filter((row) => row.ok).length,
@@ -114,7 +118,8 @@ export function summarizeEval(rows: ReceiptEvalRow[], answers: Record<string, Re
     checks,
     warningCodes,
     seconds: { median: median(seconds), max: seconds.length > 0 ? Math.max(...seconds) : null },
-    costUsd: rows.reduce((sum, row) => sum + (row.costUsd ?? 0), 0),
+    costUsd,
+    costUsdPerReceipt: costed.length > 0 ? costUsd / costed.length : null,
   };
 }
 

@@ -5,6 +5,7 @@
  * 流れ（設計書 B2〜B4）:
  *   1. ログイン確認（401）
  *   2. 画像の検査: 大きさ（413）・形式（415）・壊れ（422）。回数を数える前に行う
+ *   2.5 その人の区分（本人／有料／無料）で AI を選ぶ: 無料＝RECEIPT_MODEL_FREE、本人・有料＝RECEIPT_MODEL_PAID（mywork#1729 K2）
  *   3. 回数の予約: 1人 1日5・月30、全体 月3,000（429 と日本語の理由）
  *   4. AI で読む（30秒で打ち切り・1回だけ再試行）
  *        失敗 → 予約を failed に（数えない）＋ 503 で手入力へ案内（P6）
@@ -22,6 +23,7 @@ import { getReceiptProvider } from "@/lib/receipt/providers";
 import { readReceipt, ReceiptReadError } from "@/lib/receipt/parser";
 import { draftOutcome } from "@/lib/receipt/outcome";
 import { finishReceiptParse, getReceiptUsage, reserveReceiptParse } from "@/lib/quota";
+import { getUserPlan } from "@/lib/plan";
 import type { ErrorCode } from "@/types/api";
 
 const IMAGE_ERROR: Record<"too_large" | "not_image" | "corrupt", ErrorCode> = {
@@ -52,9 +54,11 @@ export async function POST(request: Request) {
   if (!check.ok) return error(IMAGE_ERROR[check.code], check.message, check.status);
 
   // 2. 提供元の設定を確かめる（鍵が無い等）。回数を押さえる前に止める
+  //    AI はその人の区分で替える（無料は安い AI、本人・有料は高い AI。区分ごとの設定が無ければ今の RECEIPT_MODEL）
+  const plan = await getUserPlan(user);
   let provider;
   try {
-    provider = getReceiptProvider();
+    provider = getReceiptProvider(process.env, { plan });
   } catch (e) {
     console.error("[receipts/parse] 提供元の設定エラー", e instanceof Error ? e.message : "unknown");
     return error("AI_UNAVAILABLE", `いまレシート読み取りを使えません。${MANUAL}`, 503);

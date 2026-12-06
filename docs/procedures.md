@@ -35,7 +35,7 @@
 - 順番: 列や制約を**広げる**だけの migration はコードより先に当ててよい。狭める・消すものはコードを出して使われなくなってから
 
 ## 3. 鍵の更新
-本番の環境変数（Production のみ。Preview には入れない）: `NEXT_PUBLIC_SUPABASE_URL`・`NEXT_PUBLIC_SUPABASE_ANON_KEY`・`DATABASE_URL`・`CRON_SECRET`・`OWNER_USER_IDS`・`RECEIPT_PARSER`・`RECEIPT_MODEL`・`RECEIPT_PROVIDER_ORDER`・`ANTHROPIC_API_KEY`・`OPENROUTER_API_KEY`・`NEXT_PUBLIC_GOOGLE_CLIENT_ID`。名前の一覧は `vercel env ls production --global-config ~/.config/vercel-personal`（値は出ない）
+本番の環境変数（Production のみ。Preview には入れない）: `NEXT_PUBLIC_SUPABASE_URL`・`NEXT_PUBLIC_SUPABASE_ANON_KEY`・`DATABASE_URL`・`CRON_SECRET`・`OWNER_USER_IDS`・`RECEIPT_PARSER`・`RECEIPT_MODEL`・`RECEIPT_MODEL_FREE`（任意）・`RECEIPT_MODEL_PAID`（任意）・`RECEIPT_PROVIDER_ORDER`・`ANTHROPIC_API_KEY`・`OPENROUTER_API_KEY`・`NEXT_PUBLIC_GOOGLE_CLIENT_ID`。名前の一覧は `vercel env ls production --global-config ~/.config/vercel-personal`（値は出ない）
 
 | 鍵 | 新しくする人と手順 |
 |---|---|
@@ -132,6 +132,13 @@
   - 写真はアプリと同じ形（長辺 1,568px・JPEG 品質80、macOS の sips）にそろえてから、アプリと同じ readReceipt（30秒で打ち切り・1回だけ再試行）で読む
   - 画面に出るのは割合だけ（合計・日付・店名・行数が正しい／明細の和が合計と合う／警告なしで読めた／警告の種類／秒数／費用）。`results/` には1枚ごとの採点の印（CSV）と要約（JSON）。読み取った店名・金額は書かない
   - 直す前後を比べるときは、同じ写真で1回ずつ回して `results/` の要約を並べる
+  - **安い AI と高い AI を比べる**（mywork#1729 K2）: `RECEIPT_MODEL` だけ替えて同じ写真で回す。結果のファイル名にモデル名が入るので取り違えない。Anthropic 直接は費用を返さないので、トークン数と `src/lib/receipt/pricing.ts` の単価から「1枚あたり」の見込み（米ドルと円、1ドル=150円）を出す
+    ```bash
+    cd ~/Mywork/dev/kakebo_next/app
+    export ANTHROPIC_API_KEY="$(security find-generic-password -s <鍵の名前> -w)"
+    for m in claude-sonnet-5-5 claude-haiku-5-5; do RECEIPT_PARSER=anthropic RECEIPT_MODEL=$m node_modules/.bin/tsx --tsconfig tsconfig.json scripts/receipt-eval/run.ts --yes; done
+    ```
+
 - **本番の読み取りの記録**（`receipt_parse_logs`、10/08 から）: 1回ごとに成功・失敗（status）と秒数（finished_at − created_at）。migration `20261203100000_receipt_parse_log_outcome.sql` を当てたあとは、警告の有無（draft_status）・警告の種類のコード（warning_codes）・失敗の種類（failure_reason）も入る。レシートの中身・写真は入れない（P5）。当てる前もアプリは今までどおり動く（種類の記録だけ飛ばす）
   - 数える SQL（読むだけ。本人の家計簿の中身には触れない）:
     ```sql
@@ -142,3 +149,9 @@
     SELECT code, count(*) FROM receipt_parse_logs, unnest(warning_codes) AS code GROUP BY 1 ORDER BY 2 DESC;
     ```
 - 写真は本番に残していない（12/03 確認: Supabase Storage のバケット 0・ファイル 0。コードも画像をメモリだけで扱う）。過去のレシートを評価に使うことはできないので、評価セットは本人が新しく置く
+
+## 10. レシートの AI を無料／有料で分ける（mywork#1729 K2、2026-12-06）
+- 区分は `src/lib/plan.ts` の `getUserPlan`: 本人（`OWNER_USER_IDS`）＝owner、有料の契約がある人＝paid（K8 で契約の表ができるまで誰もいない）、それ以外＝free
+- AI: free は `RECEIPT_MODEL_FREE`、owner・paid は `RECEIPT_MODEL_PAID`。**どちらも未設定なら今の `RECEIPT_MODEL` のまま**（入れるまで本番の動きは変わらない）。空の値も未設定と同じ
+- 本番で分けるとき（本人の OK のあと。値は評価の数字を見て決める）: Vercel（個人側）の Production に `RECEIPT_MODEL_FREE`（例 `claude-haiku-5-5`）と `RECEIPT_MODEL_PAID`（例 `claude-sonnet-5-5`）を足して出し直す。戻すときは2つを消して出し直す
+- どの AI で読んだかは `receipt_parse_logs.model` に残る（今までどおり）。無料の人が安い AI で読めているかはここで数える
