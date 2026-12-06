@@ -117,7 +117,8 @@ export function ReceiptCapture({ usage, onParsed, onPickMany }: Props) {
         <ul className="list-disc pl-5 space-y-1">
           {/* 送り先は本番の実態（2026-10-20 から Anthropic に直接）に合わせる（mywork#1680 ⑨ KP4・KF5。文面は本人の OK 後） */}
           <li>写真は読み取りのため AI の事業者（Anthropic、米国）に送られます。</li>
-          <li>写真はこのアプリにも事業者にも保存されません。読み取った文字だけを、あなたが保存を押したときに記録します。</li>
+          {/* 事業者側の保持は Anthropic の説明（API は30日以内に消す）に合わせた（mywork#1729 K5。前は「事業者にも保存されません」で事実と合わなかった） */}
+          <li>写真はこのアプリには保存されません（事業者は同社の規約に従い、受け取ってから30日以内に消します）。読み取った文字だけを、あなたが保存を押したときに記録します。</li>
           <li>{quotaLine(usage)}</li>
         </ul>
         <label className="flex items-center gap-2">
