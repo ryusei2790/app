@@ -7,6 +7,7 @@
  *   2. 取り込みの取り消し … 取り込み履歴から「取り消す」（ImportHistoryList）
  *   3. 復元 … 完全形式のファイルを選ぶ → 件数を確かめる → 空の帳簿に入れる
  *   4. 全削除 … ①バックアップを保存（保存できるまで次へ進めない）→ ②確認語「削除」→ ③全部削除する
+ *   5. 退会（アカウントごと消す。mywork#1729 K4）… DeleteAccountSection。本人（管理者）には説明だけ
  *
  * 前回のバックアップの日付は、この端末の localStorage にだけ置く（端末ごとの目安。読めない環境でも画面は動く）。
  * サーバーに残すのは何も無い（書き出しはブラウザに返すだけ）。
@@ -18,6 +19,7 @@ import { useEffect, useRef, useState } from "react";
 import { ImportHistoryList } from "@/components/import/ImportHistoryList";
 import { downloadFromApi } from "./download";
 import { SheetExportButton } from "./SheetExportButton";
+import { DeleteAccountSection } from "./DeleteAccountSection";
 import { errorMessage } from "@/lib/errors/api-error";
 
 const DELETE_WORD = "削除";
@@ -64,7 +66,10 @@ type Msg = { kind: "ok" | "error"; text: string } | null;
 const msgClass = (m: NonNullable<Msg>) =>
   `rounded-lg p-3 text-sm ${m.kind === "ok" ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`;
 
-export function DataPanel() {
+/**
+ * @param canDeleteAccount 退会のボタンを出すか（本人＝管理者は false。サーバーの設定画面で isOwner から決める）
+ */
+export function DataPanel({ canDeleteAccount = false }: { canDeleteAccount?: boolean }) {
   const [reloadKey, setReloadKey] = useState(0);
   // 前回のバックアップの日時と、それから何日たったか（今の時刻は描画中に読まないので、覚えるときに計算する）
   const [lastBackup, setLastBackupState] = useState<{ at: string; days: number } | null>(null);
@@ -339,6 +344,9 @@ export function DataPanel() {
         </ol>
         {deleteMsg && <p data-testid="delete-all-result" role="status" className={msgClass(deleteMsg)}>{deleteMsg.text}</p>}
       </section>
+
+      {/* 5. 退会（アカウントごと消す） */}
+      <DeleteAccountSection canDeleteAccount={canDeleteAccount} saveFullBackup={saveFullBackup} />
     </div>
   );
 }
