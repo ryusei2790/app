@@ -47,6 +47,8 @@ export type ErrorCode =
   | "BILLING_UNAVAILABLE"
   /** カードで払えなかった（プランを上げるときの差額。mywork#1729 K9） */
   | "PAYMENT_FAILED"
+  /** 機能の準備（DB の migration など）がまだ。何もしていない（退会 K4） */
+  | "NOT_READY"
   | "INTERNAL_ERROR";
 
 // ─── Transactions ─────────────────────────────────────
