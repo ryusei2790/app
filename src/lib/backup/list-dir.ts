@@ -49,3 +49,31 @@ export function removeFileBounded(file: string, timeoutMs = LIST_TIMEOUT_MS, com
     child.on("close", (code) => finish(code === 0));
   });
 }
+
+/**
+ * file の大きさ（バイト）を別プロセスの stat で返す。無い・失敗・時間切れは null（例外にはしない）。
+ * 書いたバックアップが Drive の同期フォルダに中身ごと置けたかを、古いものを消す前に確かめるために使う（mywork#1730）。
+ * node の fs.stat は Drive で止まると待ち続けるので、一覧・削除と同じく別プロセスに任せる。
+ */
+export function fileSizeBounded(file: string, timeoutMs = LIST_TIMEOUT_MS, command = "/usr/bin/stat"): Promise<number | null> {
+  return new Promise((resolve) => {
+    const child = spawn(command, ["-f", "%z", "--", file], { stdio: ["ignore", "pipe", "ignore"] });
+    let out = "";
+    const finish = (v: number | null) => {
+      clearTimeout(timer);
+      resolve(v);
+    };
+    const timer = setTimeout(() => {
+      child.kill("SIGKILL");
+      child.stdout.destroy();
+      child.unref();
+      finish(null);
+    }, timeoutMs);
+    child.stdout.setEncoding("utf8").on("data", (d: string) => (out += d));
+    child.on("error", () => finish(null));
+    child.on("close", (code) => {
+      const n = Number(out.trim());
+      finish(code === 0 && out.trim() !== "" && Number.isInteger(n) ? n : null);
+    });
+  });
+}

@@ -3,7 +3,8 @@
  * @description 週1の定期バックアップ本体（mywork#764 ②）。launchd（com.ryusei.kakebo-backup）から run.sh 経由で呼ばれる。
  *   1. 本番 DB に繋ぎ、本人のユーザー ID で withUserDb（RLS）→ buildBackup で完全形式 JSON を作る（画面の書き出しと同じ中身）
  *   2. age で暗号化して BACKUP_DIR（Google Drive の 家計簿バックアップ/）に置く
- *   3. 古いファイルを間引く（直近8本＋月初12か月）
+ *   3. 置いたファイルの大きさを確かめ、確かめられた回だけ、26本（約半年）を超えた分の一番古い1本を消す（mywork#1730）
+ *   流れの本体は src/lib/backup/run-weekly.ts（単体テストあり）。ここは本物の DB・Drive・台帳をつなぐだけ。
  * DB は読むだけ。出力は件数とファイル名だけ（金額・メモは出さない、S11）。
  *
  * 環境変数: DATABASE_URL（run.sh がキーチェーンから組み立てる）・AGE_RECIPIENT（age1…）・BACKUP_DIR・BACKUP_LEDGER（書いたファイル名の台帳）・OWNER_ID（省略時は auth.users がちょうど1人ならその人）
@@ -14,10 +15,10 @@ import path from "node:path";
 import { prisma } from "@/lib/prisma";
 import { withUserDb, isUuid } from "@/lib/db";
 import { buildBackup } from "@/lib/export/full-json";
-import { backupFileName, encryptBackup, selectToDelete } from "@/lib/backup/weekly";
-import { listDirBounded, removeFileBounded } from "@/lib/backup/list-dir";
+import { backupFileName, encryptBackup } from "@/lib/backup/weekly";
+import { fileSizeBounded, listDirBounded, removeFileBounded } from "@/lib/backup/list-dir";
 import { readLedger, writeLedger } from "@/lib/backup/ledger";
-import { todayJst } from "@/lib/date/jst";
+import { runWeeklyBackup } from "@/lib/backup/run-weekly";
 
 function need(name: string): string {
   const v = process.env[name];
@@ -43,30 +44,28 @@ async function main() {
   const now = new Date();
   const userId = await ownerId();
 
-  const backup = await withUserDb(userId, (db) => buildBackup(db, userId, now));
-  const data = await encryptBackup(JSON.stringify(backup), recipient);
+  const result = await runWeeklyBackup({
+    name: backupFileName(now),
+    build: async () => {
+      const backup = await withUserDb(userId, (db) => buildBackup(db, userId, now));
+      return { data: await encryptBackup(JSON.stringify(backup), recipient), counts: backup.counts };
+    },
+    // 書きかけのファイルが Drive に同期されないよう、別名で書いてから名前を変える
+    write: async (name, data) => {
+      await mkdir(dir, { recursive: true });
+      const tmp = path.join(dir, `.${name}.tmp`);
+      await writeFile(tmp, data);
+      await rename(tmp, path.join(dir, name));
+    },
+    sizeOf: (name) => fileSizeBounded(path.join(dir, name)),
+    // launchd から起動すると Drive フォルダの一覧は拒まれる（#839）か、返らず止まる（#1031）ので、取れないときは台帳で選ぶ（#1033）
+    list: () => listDirBounded(dir),
+    remove: (name) => removeFileBounded(path.join(dir, name)),
+    readLedger: () => readLedger(ledger),
+    writeLedger: (names) => writeLedger(ledger, names),
+  });
 
-  // 書きかけのファイルが Drive に同期されないよう、別名で書いてから名前を変える
-  await mkdir(dir, { recursive: true });
-  const name = backupFileName(now);
-  const tmp = path.join(dir, `.${name}.tmp`);
-  await writeFile(tmp, data);
-  await rename(tmp, path.join(dir, name));
-
-  // 書けたら先に台帳へ。以降の整理が失敗してもバックアップ自体は成功扱いにする
-  const known = [...(await readLedger(ledger)), name];
-  await writeLedger(ledger, known);
-
-  // launchd から起動すると Drive フォルダの一覧は拒まれる（#839）か、返らず止まる（#1031）ので、取れないときは台帳で選ぶ（#1033）
-  const listed = await listDirBounded(dir);
-  const names = [...new Set([...known, ...(listed ?? [])])];
-  const remove = selectToDelete(names, todayJst(now));
-  const deleted: string[] = [];
-  for (const f of remove) if (await removeFileBounded(path.join(dir, f))) deleted.push(f);
-  const failed = remove.filter((f) => !deleted.includes(f));
-  await writeLedger(ledger, names.filter((n) => !deleted.includes(n)));
-
-  console.log(JSON.stringify({ ok: true, file: name, counts: backup.counts, deleted, list: listed ? "drive" : "ledger", ...(failed.length ? { deleteFailed: failed } : {}) }));
+  console.log(JSON.stringify(result));
 }
 
 main()

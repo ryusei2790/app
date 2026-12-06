@@ -18,8 +18,9 @@ echo "== $(date '+%F %T')"
 
 cd "$WT"
 git fetch -q origin main && git checkout -q --detach origin/main
-# 依存が変わったときだけ入れ直す
-H=$(shasum package-lock.json | cut -c1-40)
+# 依存（package-lock.json）か DB の形（prisma/schema.prisma）が変わったときだけ入れ直して Prisma client を作り直す。
+# 前は lock だけを見ていたので、表を足しても古い client のままになり、新しい表を読む所で落ちた（mywork#1730: monthlyGoal が undefined）
+H=$(cat package-lock.json prisma/schema.prisma | shasum | cut -c1-40)
 if [ "$(cat node_modules/.lock-hash 2>/dev/null)" != "$H" ]; then
   npm ci --silent && npx prisma generate >/dev/null && echo "$H" > node_modules/.lock-hash
 fi
