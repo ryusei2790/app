@@ -13,15 +13,51 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { safeNextPath } from "@/lib/safe-next";
+import { readSupabaseEnv } from "@/lib/supabase/env";
+
+/**
+ * ログインが要る画面か（未ログインなら /login へ回す）。
+ * Supabase の設定が無いときの分岐でも同じ判定を使うため関数に切り出した。
+ */
+function isProtectedPath(pathname: string): boolean {
+  return (
+    pathname.startsWith("/dashboard") ||
+    pathname.startsWith("/calendar") ||
+    pathname.startsWith("/transactions") ||
+    pathname.startsWith("/import") ||
+    pathname.startsWith("/fixed-costs") ||
+    pathname.startsWith("/settings") ||
+    pathname.startsWith("/receipts") ||
+    pathname.startsWith("/review") ||
+    pathname.startsWith("/budget") ||
+    ["/start", "/entry", "/closing", "/extensions", "/chat"].some((p) => pathname.startsWith(p))
+  );
+  // /about/definitions（数字の定義）はログイン前でも読める（mywork#425 第1弾）
+}
 
 export async function proxy(request: NextRequest) {
+  // Supabase の URL・キーが無い環境（Vercel の Preview。環境変数は Production だけ）では、
+  // createServerClient が例外を投げ、Proxy は全パスで動くので規約・ログイン画面まで全部 500 になっていた
+  // （mywork#1729、2026-12-06 に実行時ログ「Your project's URL and Key are required to create a Supabase client!」で確認）。
+  // 設定が無いときは「未ログイン」として扱う: ログインが要る画面は /login へ、公開ページはそのまま返す。
+  // 本番 DB を Preview に繋がない方針（2026-10-14）はそのまま。
+  const supabaseEnv = readSupabaseEnv();
+  if (!supabaseEnv) {
+    if (isProtectedPath(request.nextUrl.pathname)) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/login";
+      return NextResponse.redirect(url);
+    }
+    return NextResponse.next({ request });
+  }
+
   let supabaseResponse = NextResponse.next({
     request,
   });
 
   const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    supabaseEnv.url,
+    supabaseEnv.key,
     {
       cookies: {
         getAll() {
@@ -48,18 +84,7 @@ export async function proxy(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   // 未認証ユーザーが保護ルートにアクセスした場合はログインへ
-  const isProtectedRoute =
-    request.nextUrl.pathname.startsWith("/dashboard") ||
-    request.nextUrl.pathname.startsWith("/calendar") ||
-    request.nextUrl.pathname.startsWith("/transactions") ||
-    request.nextUrl.pathname.startsWith("/import") ||
-    request.nextUrl.pathname.startsWith("/fixed-costs") ||
-    request.nextUrl.pathname.startsWith("/settings") ||
-    request.nextUrl.pathname.startsWith("/receipts") ||
-    request.nextUrl.pathname.startsWith("/review") ||
-    request.nextUrl.pathname.startsWith("/budget") ||
-    ["/start", "/entry", "/closing", "/extensions", "/chat"].some((p) => request.nextUrl.pathname.startsWith(p));
-  // /about/definitions（数字の定義）はログイン前でも読める（mywork#425 第1弾）
+  const isProtectedRoute = isProtectedPath(request.nextUrl.pathname);
 
   if (!user && isProtectedRoute) {
     const url = request.nextUrl.clone();
