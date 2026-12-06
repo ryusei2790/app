@@ -7,6 +7,7 @@
 
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { readSupabaseEnv } from "@/lib/supabase/env";
 import { isOwner } from "@/lib/features";
 import type { ErrorCode } from "@/types/api";
 
@@ -167,6 +168,9 @@ export function serializeCsvImport(imp: any) {
  * 認証失敗時は null を返す（呼び出し側でエラーレスポンスを返すこと）。
  */
 export async function getAuthUser(): Promise<{ id: string; email: string } | null> {
+  // Supabase の設定が無い環境（Vercel の Preview）では未ログインとして扱う。
+  // 入口 / が 500 にならず着地ページを出し、API は 401 を返す（mywork#1729）
+  if (!readSupabaseEnv()) return null;
   const supabase = await createClient();
   const {
     data: { user },
