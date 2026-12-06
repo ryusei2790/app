@@ -208,6 +208,7 @@ test("W6 新規登録・ログイン・ログアウト、未ログインは保�
   await page.goto("/signup");
   await page.getByLabel("メールアドレス").fill(email);
   await page.getByLabel(/パスワード/).fill("password-w6");
+  await page.getByRole("checkbox", { name: /同意/ }).check(); // 規約とプライバシーポリシーへの同意（mywork#1729 K7）
   await page.getByRole("button", { name: "アカウントを作成" }).click();
   // メール確認を切っているローカルではそのままホーム（/start、mywork#1150）に入る
   await page.waitForURL(/\/(start|login)$/);
