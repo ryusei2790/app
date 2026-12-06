@@ -1,24 +1,25 @@
 /**
  * @file scripts/backup/weekly-backup.ts
- * @description 週1の定期バックアップ本体（mywork#764 ②）。launchd（com.ryusei.kakebo-backup）から run.sh 経由で呼ばれる。
- *   1. 本番 DB に繋ぎ、本人のユーザー ID で withUserDb（RLS）→ buildBackup で完全形式 JSON を作る（画面の書き出しと同じ中身）
- *   2. age で暗号化して BACKUP_DIR（Google Drive の 家計簿バックアップ/）に置く
- *   3. 置いたファイルの大きさを確かめ、確かめられた回だけ、26本（約半年）を超えた分の一番古い1本を消す（mywork#1730）
- *   流れの本体は src/lib/backup/run-weekly.ts（単体テストあり）。ここは本物の DB・Drive・台帳をつなぐだけ。
- * DB は読むだけ。出力は件数とファイル名だけ（金額・メモは出さない、S11）。
+ * @description 週1の定期バックアップ本体（mywork#764 ②、全員分に広げたのは mywork#1729 K3）。launchd（com.ryusei.kakebo-backup）から run.sh 経由で呼ばれる。
+ *   1. 本番 DB に繋ぎ、auth.users の全員について withUserDb（RLS）→ buildBackup で完全形式 JSON を作り、1つにまとめる（kakebo-all）
+ *   2. age で暗号化して BACKUP_DIR（Google Drive の 家計簿バックアップ/）に YYYY-MM-DD_kakebo-all.json.age で置く
+ *   3. 置いたファイルの大きさを確かめ、確かめられた回だけ、26本（約半年）を超えた分の一番古い1本を消す（mywork#1730。変えていない）
+ *   流れの本体は src/lib/backup/run-weekly.ts、全員分の形は src/lib/backup/all-users.ts（どちらも単体テストあり）。ここは本物の DB・Drive・台帳をつなぐだけ。
+ * DB は読むだけ。出力は件数・人数とファイル名だけ（金額・メモ・メールは出さない、S11）。
  *
- * 環境変数: DATABASE_URL（run.sh がキーチェーンから組み立てる）・AGE_RECIPIENT（age1…）・BACKUP_DIR・BACKUP_LEDGER（書いたファイル名の台帳）・OWNER_ID（省略時は auth.users がちょうど1人ならその人）
+ * 環境変数: DATABASE_URL（run.sh がキーチェーンから組み立てる）・AGE_RECIPIENT（age1…）・BACKUP_DIR・BACKUP_LEDGER（書いたファイル名の台帳）
+ * 引数 --dry-run: 作って暗号化するところまで（Drive には置かない・何も消さない・台帳も触らない）。人数・件数・大きさだけ出す。
+ *   出力に "ok":true もファイル名も入れない（check-fresh.sh・見張りが「取れた回」と数えないように）
  */
 
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { prisma } from "@/lib/prisma";
-import { withUserDb, isUuid } from "@/lib/db";
-import { buildBackup } from "@/lib/export/full-json";
 import { backupFileName, encryptBackup } from "@/lib/backup/weekly";
 import { fileSizeBounded, listDirBounded, removeFileBounded } from "@/lib/backup/list-dir";
 import { readLedger, writeLedger } from "@/lib/backup/ledger";
 import { runWeeklyBackup } from "@/lib/backup/run-weekly";
+import { buildAllUsersFromDb } from "@/lib/backup/all-users-db";
 
 function need(name: string): string {
   const v = process.env[name];
@@ -26,29 +27,26 @@ function need(name: string): string {
   return v;
 }
 
-/** 本人の ID。家計簿は本人だけが使うので、指定が無ければ auth.users の1人を使う（2人以上なら止める） */
-async function ownerId(): Promise<string> {
-  if (process.env.OWNER_ID) {
-    if (!isUuid(process.env.OWNER_ID)) throw new Error("OWNER_ID が UUID ではありません");
-    return process.env.OWNER_ID;
-  }
-  const rows = await prisma.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM auth.users`;
-  if (rows.length !== 1) throw new Error(`auth.users が ${rows.length} 人なので OWNER_ID を指定してください`);
-  return rows[0].id;
-}
-
 async function main() {
   const recipient = need("AGE_RECIPIENT");
+  const now = new Date();
+
+  if (process.argv.includes("--dry-run")) {
+    const all = await buildAllUsersFromDb(now);
+    const data = await encryptBackup(JSON.stringify(all), recipient);
+    console.log(JSON.stringify({ dry_run: true, counts: all.counts, bytes: data.byteLength }));
+    return;
+  }
+
   const dir = need("BACKUP_DIR");
   const ledger = need("BACKUP_LEDGER");
-  const now = new Date();
-  const userId = await ownerId();
 
   const result = await runWeeklyBackup({
     name: backupFileName(now),
     build: async () => {
-      const backup = await withUserDb(userId, (db) => buildBackup(db, userId, now));
-      return { data: await encryptBackup(JSON.stringify(backup), recipient), counts: backup.counts };
+      // 1人でも作れなければ全体を失敗にする（欠けたファイルで古い1本を消さない）
+      const all = await buildAllUsersFromDb(now);
+      return { data: await encryptBackup(JSON.stringify(all), recipient), counts: all.counts };
     },
     // 書きかけのファイルが Drive に同期されないよう、別名で書いてから名前を変える
     write: async (name, data) => {
