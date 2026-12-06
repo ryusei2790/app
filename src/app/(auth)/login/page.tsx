@@ -89,6 +89,7 @@ export default function LoginPage() {
         >
           <Suspense fallback={null}>
             <ResetDoneNotice />
+            <AccountDeletedNotice />
           </Suspense>
 
           {error && (
@@ -198,6 +199,19 @@ function ResetDoneNotice() {
   return (
     <div role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-800">
       パスワードを変えました。新しいパスワードでログインしてください。
+    </div>
+  );
+}
+
+/**
+ * 退会を終えて移ってきたとき（/login?deleted=done）の案内（mywork#1729 K4）。
+ * ResetDoneNotice と同じく、この小さな部品だけを Suspense で包む。
+ */
+function AccountDeletedNotice() {
+  if (useSearchParams().get("deleted") !== "done") return null;
+  return (
+    <div role="status" data-testid="account-deleted-notice" className="rounded-lg bg-gray-100 p-3 text-sm text-gray-800">
+      退会しました。アカウントとデータを消しました。ご利用ありがとうございました。
     </div>
   );
 }

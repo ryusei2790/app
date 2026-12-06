@@ -16,6 +16,10 @@ export async function createClient() {
           ? { data: { user: { id: u.id, email: u.email } }, error: null }
           : { data: { user: null }, error: { message: "not signed in" } };
       },
+      /** 退会のあとに cookie を消す呼び出し（K4）。テストでは何もしない */
+      async signOut() {
+        return { error: null };
+      },
     },
   };
 }
