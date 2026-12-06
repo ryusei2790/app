@@ -55,11 +55,13 @@
 | Supabase Free | DB 500MB。7日アクセスが無いと休止 | ④の見張りが毎日 `/api/health` で DB を1回読む＝休止の予防 |
 | Anthropic（レシート読取） | **Console の Limits で月の上限を付ける**（$5/月程度）。アプリ側の回数上限 `RECEIPT_QUOTA_USER_DAY`/`_USER_MONTH`/`_GLOBAL_MONTH`（既定 5/30/3000） | 使った額は Console の Usage。アプリの使用回数は設定画面 |
 | OpenRouter | Keys のキーごとの上限（$5/月など） | openrouter.ai の Activity |
-| Google Drive（バックアップ） | 本人の Drive 容量 | 直近8本＋月初12か月だけ残す |
+| Google Drive（バックアップ） | 本人の Drive 容量 | 26本（週1で約半年）を残す。正常に取れて置けたのを確かめた回だけ、超えた分の一番古い1本を消す（mywork#1730） |
 
 ## 5. バックアップ・監視の確認と復元（②④）
 - 定期バックアップ: 毎週日曜 10:00 `com.ryusei.kakebo-backup` → Drive `マイドライブ/家計簿バックアップ/YYYY-MM-DD_kakebo-full.json.age`。ログ `~/Library/Logs/kakebo-backup.log`
-- 古いファイルの整理: launchd からは Drive の一覧だけ取れない（書く・消すはできる）ので、書いたファイル名の台帳 `~/.config/kakebo-backup/written.txt` で選ぶ。フルディスクアクセスは与えない（mywork#1033）
+- 古いファイルの整理（mywork#1730）: 26本（約半年）を残す。作る・置くが成功し、置いたファイルの大きさが書いたバイト数と同じと確かめた回だけ、26本を超えていれば一番古い1本を消す。失敗・途中で止まった回は何も消さない。大きさを確かめられなかった回（stat が拒まれた・時間切れ）はログに `"verified":false` と出て消さない。手で別の日に流して増えた分は多いまま残る（1回1本だけ消すため）
+- 数え方: Drive の一覧が取れればそれで数える。launchd から一覧が取れないときは書いたファイル名の台帳 `~/.config/kakebo-backup/written.txt` で数える。フルディスクアクセスは与えない（mywork#1033）
+- Prisma client: run.sh は `package-lock.json` と `prisma/schema.prisma` のどちらかが変わったら `npm ci`＋`prisma generate` をやり直す（印は `node_modules/.lock-hash`）。前は lock だけを見ていて、表を足したあと古い client のまま落ちた（mywork#1730、12/06）
 - バックアップの鮮度: 毎日 12:00 `com.ryusei.kakebo-backup-check`。最新が8日より古ければ俺待ち Issue
 - 見張り: 毎日 12:30 `com.ryusei.kakebo-monitor`（health・Vercel・バックアップ失敗）。駄目なら俺待ち Issue（同じ題名が開いていれば立てない）。ログ `~/Library/Logs/kakebo-monitor.log`
 - 動いているかの確認: `launchctl list | grep kakebo`（3つ出る）、`tail ~/Library/Logs/kakebo-*.log`

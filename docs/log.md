@@ -66,3 +66,11 @@
 - 写真の保存: 本番の Supabase Storage はバケット 0・ファイル 0（12/03）。コードも画像をメモリだけで扱う（P5）→ 過去の写真は使えない。評価セットは本人が新しく 20〜30枚置く
 - migration は本番に当てていない。#1680 で本人待ちの「本番 DB の2行」（20261202000000・20261203000000）と同じ `db push` で一緒に当たる（列を足すだけなのでコードより先でも後でもよい）
 - 重なり: 古い open の app#31（Stripe、範囲外）が route.ts・admin-db.ts・quota.ts・schema.prisma を触っている。あちらを再開するときに合わせる
+
+## 2026-12-06 定期バックアップの失敗の直しと残し方（mywork#1730、dev-7）
+- 何が起きた: 12/06 10:00 の定期バックアップが `{"ok":false,"error":"Cannot read properties of undefined (reading 'findMany')"}`。本番の作業ツリー（~/.local/share/kakebo-backup）の Prisma client は 11/08 に作られたもので、`monthlyGoal` が無かった（index.d.ts に monthlyGoal 0件）。MonthlyGoal は 11/19（#41）に schema へ、書き出し（full-json.ts）が読み始めたのは 12/02（#48）。run.sh は package-lock.json が変わったときだけ `prisma generate` を流していた（lock は 11/05 から不変）
+- 直し: run.sh の印を `package-lock.json`＋`prisma/schema.prisma` のハッシュに（どちらかが変われば npm ci＋generate）
+- 残し方: 本人 12/06「半年分くらいは残しておこう。バックアップが正常に取得できたら一番古いバックアップを一つ消すって設計にしてよ」→ `KEEP_RECENT=8`＋`KEEP_MONTHS=12` をやめ `KEEP_COUNT=26`。`selectToDelete` は 26本を超えていれば一番古い1本だけを返す。流れを `src/lib/backup/run-weekly.ts` に切り出し（作る→置く→大きさを確かめる→1本消す）、確かめた回だけ消す。大きさは別プロセスの stat（`fileSizeBounded`、Drive で止まっても待ち続けない）
+- 決めたこと: 大きさが違う＝置けていない → ok:false（消さない）。確かめられない（stat が拒まれる・時間切れ）→ バックアップは ok:true のまま `verified:false` で消さない（launchd の TCC で stat だけ拒まれた場合に毎週失敗の Issue が立たないように。消さない向きにだけずれる）。一覧が取れたときは台帳ではなく一覧で数える（台帳にだけ残った名前で多く数えて早く消さないため）
+- テスト: tests/unit/backup-run-weekly.test.ts（成功→一番古い1本だけ／26本以下は消さない／作る・置く・大きさ違いで失敗→消さない／確かめられない→消さない／一覧が取れないときは台帳で）、backup.test.ts の間引きを書き直し。npm test 612 pass
+

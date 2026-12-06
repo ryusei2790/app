@@ -3,7 +3,9 @@
  * @description 週1の定期バックアップ（mywork#764 ②、設計書 kakebo_next/docs/2026-10-24_定期バックアップ_設計.md）の純粋な部品。
  *   - ファイル名: `YYYY-MM-DD_kakebo-full.json.age`（日付は JST）
  *   - 暗号化・復号: age（age-encryption。age CLI と同じ形式なので `age -d -i 鍵` でも戻せる）
- *   - 間引き: 直近8本＋月初（その月で一番古い1本）を12か月分残し、ほかは消す
+ *   - 間引き: 半年分（週1で KEEP_COUNT=26 本）を残す。正常に取れて置けたのを確かめた回だけ、超えた分の一番古い1本を消す
+ *     （mywork#1730 本人 12/06「半年分くらいは残しておこう。バックアップが正常に取得できたら一番古いバックアップを一つ消す」。
+ *      失敗・途中で止まった回は呼ばれないので何も消えない。前の「直近8本＋月初12か月」は置き換え）
  * 中身（金額・メモ）はここでは扱わない。ログにも出さない（S11）。
  */
 
@@ -11,8 +13,8 @@ import { Decrypter, Encrypter } from "age-encryption";
 import { todayJst } from "@/lib/date/jst";
 
 export const BACKUP_SUFFIX = "_kakebo-full.json.age";
-export const KEEP_RECENT = 8;
-export const KEEP_MONTHS = 12;
+/** 残す本数。週1なので約半年分（mywork#1730） */
+export const KEEP_COUNT = 26;
 
 const NAME_RE = /^(\d{4})-(\d{2})-(\d{2})_kakebo-full\.json\.age$/;
 
@@ -28,31 +30,17 @@ export function backupDateOf(name: string): string | null {
 }
 
 /**
- * 消すファイルを選ぶ。バックアップの名前でないものは選ばない。
- * 残す: 新しい順に KEEP_RECENT 本 ＋ today の月から数えて KEEP_MONTHS か月の各月の一番古い1本
+ * 消すファイルを選ぶ（成功を確かめたあとにだけ呼ぶ）。バックアップの名前でないものは選ばない。
+ * バックアップが KEEP_COUNT 本を超えていれば一番古い1本だけを返す。超えていなければ空。
+ * 1回で消すのは1本だけ（本人の言葉どおり）。週1で1本増えて1本減るので、ふだんは KEEP_COUNT 本で釣り合う。
+ * 別の日に手で流して増えた分は、そのぶん本数が多いまま残る（多く残る向きにだけずれる）。
  */
-export function selectToDelete(names: string[], today: string): string[] {
-  const dated = names
+export function selectToDelete(names: string[]): string[] {
+  const dates = [...new Set(names)]
     .map((name) => ({ name, date: backupDateOf(name) }))
     .filter((f): f is { name: string; date: string } => f.date !== null)
-    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-
-  const keep = new Set(dated.slice(0, KEEP_RECENT).map((f) => f.name));
-
-  const [y, m] = today.split("-").map(Number);
-  const months = new Set<string>();
-  for (let i = 0; i < KEEP_MONTHS; i++) {
-    const d = new Date(Date.UTC(y, m - 1 - i, 1));
-    months.add(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`);
-  }
-  const firstOfMonth = new Map<string, string>();
-  for (const f of [...dated].reverse()) {
-    const ym = f.date.slice(0, 7);
-    if (months.has(ym) && !firstOfMonth.has(ym)) firstOfMonth.set(ym, f.name);
-  }
-  for (const name of firstOfMonth.values()) keep.add(name);
-
-  return dated.filter((f) => !keep.has(f.name)).map((f) => f.name);
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  return dates.length > KEEP_COUNT ? [dates[0].name] : [];
 }
 
 /** JSON の文字列を age の公開鍵（age1…）で暗号化する */
