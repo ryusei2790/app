@@ -101,6 +101,12 @@ describe("集計（summarizeEval）と CSV", () => {
     expect(summary.warningCodes).toEqual({ items_total_mismatch: 1 });
     expect(summary.seconds).toEqual({ median: 5, max: 6 });
     expect(summary.costUsd).toBeCloseTo(0.03);
+    // 1枚あたりは費用が分かった枚（a・b）で割る（mywork#1729 K2: 安い AI と高い AI の原価の比較）
+    expect(summary.costUsdPerReceipt).toBeCloseTo(0.015);
+  });
+
+  it("費用が1枚も分からなければ1枚あたりは null（0円に見せない）", () => {
+    expect(summarizeEval([{ ...rows[0], costUsd: undefined }], answers).costUsdPerReceipt).toBeNull();
   });
 
   it("CSV は採点の印だけ（読み取った店名・金額は持たない）", () => {

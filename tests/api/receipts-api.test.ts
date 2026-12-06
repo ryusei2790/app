@@ -50,6 +50,7 @@ beforeAll(async () => {
 beforeEach(() => {
   fakeReceipt.next = { kind: "text", text: JSON.stringify(normal) };
   fakeReceipt.calls = [];
+  fakeReceipt.plans = [];
 });
 
 afterEach(() => signInAs(null));
@@ -352,6 +353,26 @@ describe("P9 AI に個人情報を渡さない", () => {
     expect(Object.keys(call).sort()).toEqual(["image", "mediaType", "prompt"]);
     expect(call.prompt).not.toContain(A.id);
     expect(call.prompt).not.toContain(A.email);
+  });
+});
+
+describe("K2 区分で AI を選ぶ（mywork#1729）", () => {
+  it("一般の人は free、本人（OWNER_USER_IDS）は owner で提供元を選ぶ", async () => {
+    // 上の試験で A の1日の枚数を使っているので、まっさらな人で確かめる
+    const u = await createTestUser("rc-k2");
+    const saved = process.env.OWNER_USER_IDS;
+    try {
+      delete process.env.OWNER_USER_IDS;
+      signInAs({ id: u.id, email: u.email });
+      expect((await parse.POST(parseRequest(jpeg))).status).toBe(200);
+      process.env.OWNER_USER_IDS = u.id;
+      expect((await parse.POST(parseRequest(jpeg))).status).toBe(200);
+      expect(fakeReceipt.plans).toEqual(["free", "owner"]);
+    } finally {
+      if (saved === undefined) delete process.env.OWNER_USER_IDS;
+      else process.env.OWNER_USER_IDS = saved;
+      await adminSql("DELETE FROM receipt_parse_logs WHERE user_id = $1", [u.id]);
+    }
   });
 });
 

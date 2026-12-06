@@ -74,3 +74,12 @@
 - 決めたこと: 大きさが違う＝置けていない → ok:false（消さない）。確かめられない（stat が拒まれる・時間切れ）→ バックアップは ok:true のまま `verified:false` で消さない（launchd の TCC で stat だけ拒まれた場合に毎週失敗の Issue が立たないように。消さない向きにだけずれる）。一覧が取れたときは台帳ではなく一覧で数える（台帳にだけ残った名前で多く数えて早く消さないため）
 - テスト: tests/unit/backup-run-weekly.test.ts（成功→一番古い1本だけ／26本以下は消さない／作る・置く・大きさ違いで失敗→消さない／確かめられない→消さない／一覧が取れないときは台帳で）、backup.test.ts の間引きを書き直し。npm test 612 pass
 
+
+## 2026-12-06 レシートの AI を無料／有料で分ける（mywork#1729 K2、dev-7）
+- 何を: 人ごとの区分を返す口 `src/lib/plan.ts`（owner＝OWNER_USER_IDS／paid＝K8 の契約の表につなぐ口、今は誰もいない／free）。レシートの AI を `RECEIPT_MODEL_FREE`（無料）・`RECEIPT_MODEL_PAID`（本人・有料）で替える（`receiptModelFor`、`getReceiptProvider(env, { plan })`）。**どちらも未設定なら今の RECEIPT_MODEL のまま**なので、マージしただけでは本番は変わらない
+- なぜ: 本人の決定 4（12/06）「無料の一般の人は安い AI、有料の人と本人は高い AI」。無料の人の原価を下げる（資料 2026-12-05 の 3章）
+- 決めたこと: 有料の判定が失敗したら free に倒す（払っていない人に高い AI を出さない向き）。本人の判定を先にする（本人が契約しても上限なしの扱いを崩さない）。空の値は未設定と同じ
+- 評価の道具: Anthropic 直接は費用を返さないので、トークン数と公表の単価（`src/lib/receipt/pricing.ts`、Sonnet 5.5 $2/$10・Haiku 5.5 $0.10/$0.50・Haiku 4.5 $1/$5）で1枚あたりの見込みを出す。結果のファイル名にモデル名を入れた
+- 評価はまだ回せていない: 評価フォルダ（~/.local/share/kakebo-receipt-eval）の写真・正解が 0枚（12/06 18時台）。本人が写真を置いたあと、鍵を使う1行を本人が打つ（#1729）
+- テスト: tests/unit/plan.test.ts（区分・AI の選び方・原価）、receipt-eval.test.ts（1枚あたり）、tests/api/receipts-api.test.ts（一般は free・本人は owner で選ぶ）。npm test 624 pass、test:db は R5 の前からの1件だけ失敗、tsc・lint（前からの warning 2件）・build 通過
+- 重なり: K1 の app#61（未マージ）とはコードのファイルは重ならない。docs/log.md・docs/procedures.md はどちらも末尾に足しているので、後からマージする方で並べ直す
