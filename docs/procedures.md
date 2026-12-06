@@ -58,8 +58,11 @@
 | Google Drive（バックアップ） | 本人の Drive 容量 | 26本（週1で約半年）を残す。正常に取れて置けたのを確かめた回だけ、超えた分の一番古い1本を消す（mywork#1730） |
 
 ## 5. バックアップ・監視の確認と復元（②④）
-- 定期バックアップ: 毎週日曜 10:00 `com.ryusei.kakebo-backup` → Drive `マイドライブ/家計簿バックアップ/YYYY-MM-DD_kakebo-full.json.age`。ログ `~/Library/Logs/kakebo-backup.log`
-- 古いファイルの整理（mywork#1730）: 26本（約半年）を残す。作る・置くが成功し、置いたファイルの大きさが書いたバイト数と同じと確かめた回だけ、26本を超えていれば一番古い1本を消す。失敗・途中で止まった回は何も消さない。大きさを確かめられなかった回（stat が拒まれた・時間切れ）はログに `"verified":false` と出て消さない。手で別の日に流して増えた分は多いまま残る（1回1本だけ消すため）
+- 定期バックアップ: 毎週日曜 10:00 `com.ryusei.kakebo-backup` → Drive `マイドライブ/家計簿バックアップ/YYYY-MM-DD_kakebo-all.json.age`（**全員分**。mywork#1729 K3。12/06 までは本人の分だけの `…_kakebo-full.json.age`）。ログ `~/Library/Logs/kakebo-backup.log`（人数・件数とファイル名だけ）
+- 中身: `auth.users` の全員について、画面の「完全形式で書き出す」と同じ1人分（kakebo-full）を作り、id・メールと一緒に1つの JSON にまとめて age で暗号化。1人分は RLS（withUserDb）の道筋で読むので他人の行は混ざらない。1人でも作れなければその回は失敗（何も消さない）
+- 入らないもの（画面の書き出しと同じ）: ログインのパスワード・決算日の設定・画面の並び・使った回数などのログ・事前登録の一覧
+- 試し（本番 DB を読むだけ・Drive に置かない・消さない）: `bash ~/.local/share/kakebo-backup/scripts/backup/run.sh --dry-run` → 人数・件数・大きさ。ログは `~/Library/Logs/kakebo-backup-dryrun.log`（見張りが見る本ログには混ぜない）。マージ前の PR を試すときは `KAKEBO_BACKUP_WT=<その worktree> bash <その worktree>/scripts/backup/run.sh --dry-run`
+- 古いファイルの整理（mywork#1730）: 26本（約半年）を残す。作る・置くが成功し、置いたファイルの大きさが書いたバイト数と同じと確かめた回だけ、26本を超えていれば一番古い1本を消す。失敗・途中で止まった回は何も消さない。大きさを確かめられなかった回（stat が拒まれた・時間切れ）はログに `"verified":false` と出て消さない。手で別の日に流して増えた分は多いまま残る（1回1本だけ消すため）。前の `kakebo-full` も同じ26本に数える（一番古いものから消えるので、新しい形が26本たまるまでに自然に入れ替わる）
 - 数え方: Drive の一覧が取れればそれで数える。launchd から一覧が取れないときは書いたファイル名の台帳 `~/.config/kakebo-backup/written.txt` で数える。フルディスクアクセスは与えない（mywork#1033）
 - Prisma client: run.sh は `package-lock.json` と `prisma/schema.prisma` のどちらかが変わったら `npm ci`＋`prisma generate` をやり直す（印は `node_modules/.lock-hash`）。前は lock だけを見ていて、表を足したあと古い client のまま落ちた（mywork#1730、12/06）
 - バックアップの鮮度: 毎日 12:00 `com.ryusei.kakebo-backup-check`。最新が8日より古ければ俺待ち Issue
@@ -68,12 +71,21 @@
 - 手で流す: `bash ~/.local/share/kakebo-backup/scripts/backup/run.sh`（端末から流すと結果の1行が画面にも出る）／`bash ~/.local/share/kakebo-backup/scripts/monitor/check.sh`
 - 設定し直す（Mac を替えた・壊れた）: `bash scripts/backup/setup.sh` → `bash scripts/monitor/setup.sh`（何度流しても壊れない）
 - 止める: `launchctl bootout gui/$(id -u)/<ラベル>`
-- **復元**（データを失ったとき）:
-  1. Drive の最新 `.age` を Mac に落とし、鍵で戻す（コマンドは `../docs/procedures.md`「定期バックアップ・復元」の 1.）
-  2. アプリ → 設定 →「データと書き出し」→ 今の分を完全形式で書き出す →「全削除」
-  3. 同じ画面の「復元」で JSON を選ぶ（空の帳簿にだけ入る。4MB まで）
-  4. 件数を見て、もう一度書き出して元と同じか確かめる。戻した JSON（暗号化されていない）は消す
-- 年1回（11月）の復元テストはローカル Supabase だけで `scripts/backup/restore-drill.ts`（使い方はファイル冒頭）。本番では試さない
+- **戻す**（全員分のファイルから。mywork#1729 K3）。道具は `scripts/backup/restore.sh`（鍵は run.sh と同じくキーチェーンから読む。復号した JSON はファイルに書かない）。まず `--apply` なしで段取り（誰を・どこへ・件数）を見てから、同じコマンドに `--apply` を付ける
+  - 共通の準備: Drive の `家計簿バックアップ/` から戻したい日の `YYYY-MM-DD_kakebo-all.json.age` を選ぶ（Mac の Drive フォルダのパスのままでよい）。戻すのは**空の帳簿の人にだけ**入る（空でなければ `not_empty` で止まり、何も入らない）
+  - **1人だけ戻す**（ある人が消してしまった・壊れた）:
+    1. その人に、今の分を画面の「完全形式で書き出す」で控えてもらい、「全削除」してもらう（本人の分なら自分で）
+    2. 段取り: `bash ~/.local/share/kakebo-backup/scripts/backup/restore.sh "<ファイル.age>" --user <その人のメールか id>` → `to` がその人の id・`matched: "id"` か見る
+    3. 戻す: 同じコマンドに `--apply` → `result: "restored"` と件数（`restored`）が `counts` と同じか見る
+    4. その人に画面で件数を見てもらう
+  - **全部戻す**（DB ごと失った・作り直した）:
+    1. 新しい DB に migration を当て、アプリを動かす。前と同じ id の人がいなければ、各人に同じメールで登録し直してもらう（id が変わってもメールで当てる）
+    2. 段取り: `bash ~/.local/share/kakebo-backup/scripts/backup/restore.sh "<ファイル.age>" --all` → 1人ずつ `matched`（`id`／`email`／`none`）を見る。`none` の人は登録し直してもらってからもう一度
+    3. 戻す: 同じコマンドに `--apply`。1人ずつ別のトランザクションなので、1人が止まっても他の人は戻る。止まった人は `result` の理由（`not_empty`＝空でない／`conflict`＝同じ id の行が既にある／`invalid`＝参照先が無い）を見て、その人だけ1人戻しでやり直す
+    4. 新しい DB の接続先が今の本番（`vqimpbelkydklhuhhdpg`）と違うときは、restore.sh の `REF`・接続先を書き換えてから（取り違え防止で、ref が接続先に入っていないと動かない）
+  - **戻す先を変える**（その人が別の id で登録し直した・メールも変わった）: `… --user <バックアップの中のメールか id> --to <戻す先の id>`
+  - 本人の分だけの古いファイル（`…_kakebo-full.json.age`、12/06 まで）から戻すとき: `../docs/procedures.md`「定期バックアップ・復元」の 1.（復号）→ アプリ → 設定 →「データと書き出し」→「全削除」→「復元」で JSON を選ぶ（空の帳簿にだけ入る。4MB まで）→ 戻した JSON（暗号化されていない）は消す
+- 年1回（11月）の復元テストはローカル Supabase だけで: `supabase start` → ローカルに空のユーザーを1人作る → `KAKEBO_RESTORE_LOCAL=1 bash scripts/backup/restore.sh "<ファイル.age>" --user <本人のメール> --to <ローカルのその人の id> --apply` → `restored` が `counts` と同じか見る。古い `kakebo-full` のファイルは `scripts/backup/restore-drill.ts`（使い方はファイル冒頭）。本番では試さない
 
 ## 6. 困ったとき
 | 症状 | 見るところ |

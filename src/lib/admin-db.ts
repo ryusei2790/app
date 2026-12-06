@@ -216,3 +216,16 @@ export async function getWaitlistReport(): Promise<{
     .sort((a, b) => (a.utmContent ?? "~").localeCompare(b.utmContent ?? "~"));
   return { signups, byContent };
 }
+
+// ─── 全員分のバックアップ（mywork#1729 K3）────────────────────────────
+
+/**
+ * バックアップする人の一覧（auth.users の全員、作った順）。返すのは id・メール・作った日時だけ。
+ * 1人ずつの中身は lib/backup/all-users-db.ts が withUserDb（RLS）で読む。メールは、作り直した DB で
+ * 登録し直した人を見つけて戻すために要る（暗号化したファイルの中にだけ入る。ログには出さない）。
+ */
+export async function listAuthUsersForBackup(): Promise<{ id: string; email: string | null; created_at: string }[]> {
+  const rows = await prisma.$queryRaw<{ id: string; email: string | null; created_at: Date }[]>`
+    SELECT id::text AS id, email, created_at FROM auth.users ORDER BY created_at ASC, id ASC`;
+  return rows.map((r) => ({ id: r.id, email: r.email, created_at: r.created_at.toISOString() }));
+}

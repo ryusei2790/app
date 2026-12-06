@@ -5,7 +5,7 @@
 set -uo pipefail
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 LOG="$HOME/Library/Logs/kakebo-backup.log"
-LATEST=$(grep '"ok":true' "$LOG" 2>/dev/null | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}_kakebo-full\.json\.age' | sort | tail -1)
+LATEST=$(grep '"ok":true' "$LOG" 2>/dev/null | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}_kakebo-(full|all)\.json\.age' | sort | tail -1)
 LIMIT=$(date -v-8d +%F)
 if [ -n "$LATEST" ] && [[ "${LATEST:0:10}" > "$LIMIT" || "${LATEST:0:10}" == "$LIMIT" ]]; then exit 0; fi
 

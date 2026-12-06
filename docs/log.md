@@ -74,3 +74,9 @@
 - 決めたこと: 大きさが違う＝置けていない → ok:false（消さない）。確かめられない（stat が拒まれる・時間切れ）→ バックアップは ok:true のまま `verified:false` で消さない（launchd の TCC で stat だけ拒まれた場合に毎週失敗の Issue が立たないように。消さない向きにだけずれる）。一覧が取れたときは台帳ではなく一覧で数える（台帳にだけ残った名前で多く数えて早く消さないため）
 - テスト: tests/unit/backup-run-weekly.test.ts（成功→一番古い1本だけ／26本以下は消さない／作る・置く・大きさ違いで失敗→消さない／確かめられない→消さない／一覧が取れないときは台帳で）、backup.test.ts の間引きを書き直し。npm test 612 pass
 
+
+## 2026-12-06 dev-10: 全員分のバックアップ（mywork#1729 K3）
+- 何を: 週1の定期バックアップを本人の分だけ（kakebo-full）から全員分（`YYYY-MM-DD_kakebo-all.json.age`）に。`src/lib/backup/all-users.ts`（形・確かめ・戻す段取り）・`all-users-db.ts`（DB につなぐ）・`restore-args.ts`、`lib/admin-db.ts` に auth.users の一覧、`scripts/backup/restore-all.ts`＋`restore.sh`（1人だけ戻す・全部戻す）、run.sh に `--dry-run` と `KAKEBO_BACKUP_WT`、テスト `tests/unit/backup-all-users.test.ts`・`tests/db/backup-all-users.test.ts`
+- なぜ: 公開準備 K3（他人のお金のデータを預かる前に、全員分を自前で残す。本人の決定 6「無料・自前」）
+- 決めたこと: pg_dump ではなく「1人分＝画面の書き出しと同じ kakebo-full」を全員分まとめる形にした。1人だけ戻す・全部戻すのどちらも今の restoreBackup（空の帳簿にだけ・1トランザクション）をそのまま使え、1人分に他人の行が混ざらない（RLS の道筋）。pg_dump は DB ごとの完全な写しになるが、1人だけ戻すには別の DB に戻して取り出す手間が要り、pg_dump の版を Supabase に合わせる管理も増える。戻す先は同じ id → 同じメール（作り直した DB で登録し直した人）の順で当てる
+- 変えていないこと: 残し方（26本・確かめられた回だけ一番古い1本を消す・失敗時は消さない。mywork#1730）。前の kakebo-full も同じ26本に数える
