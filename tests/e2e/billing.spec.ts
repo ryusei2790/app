@@ -35,6 +35,9 @@ test("W-K9 申し込み → はじめの3か月 → 60枚プランに上げる �
   await expect(panel.getByTestId("confirm-year")).toContainText("目安");
   await expect(panel.getByTestId("confirm-cancel")).toContainText("お支払いの管理");
   await page.screenshot({ path: `${SHOTS}/2_confirm_intro.png`, fullPage: true });
+  // アプリは中の枠でスクロールするので fullPage でも下が切れる。確認の段の下半分（解約・1年の目安・ボタン）をもう1枚
+  await page.getByRole("button", { name: "選び直す" }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${SHOTS}/2_confirm_intro_bottom.png` });
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.screenshot({ path: `${SHOTS}/2_confirm_intro_1280.png`, fullPage: true });
   await page.setViewportSize({ width: 375, height: 800 });
