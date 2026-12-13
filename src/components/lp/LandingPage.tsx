@@ -80,7 +80,7 @@ export function LandingPage() {
             className="inline-block w-full rounded-lg bg-blue-600 py-3 text-base font-bold text-white"
             data-testid="lp-signup-hero"
           >
-            新規登録（無料）
+            新規登録
           </Link>
         </section>
 
@@ -99,14 +99,14 @@ export function LandingPage() {
         </section>
 
         <section className="space-y-3 rounded-xl bg-white p-5 text-center shadow-sm">
-          <h2 className="text-lg font-bold text-gray-900">無料で始める</h2>
+          <h2 className="text-lg font-bold text-gray-900">新規登録して始める</h2>
           <p className="text-sm text-gray-600">メールアドレスとパスワードで登録できます。届いた確認メールのリンクを押すと使えます。</p>
           <Link
             href="/signup"
             className="inline-block w-full rounded-lg bg-blue-600 py-3 text-base font-bold text-white"
             data-testid="lp-signup-bottom"
           >
-            新規登録（無料）
+            新規登録
           </Link>
         </section>
 
