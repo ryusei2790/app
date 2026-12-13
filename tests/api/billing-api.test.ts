@@ -85,7 +85,7 @@ describe("S1 申し込み（はじめの3か月）→ 月10枚", () => {
     expect(v.enabled).toBe(true);
     expect(v.kind).toBe("none");
     expect(v.choices.map((c: { id: string }) => c.id)).toEqual(["intro", "large"]);
-    expect(v.choices[0].notice).toMatch(/最初の3か月は月300円.*4か月目からは、何もしなければ自動で月500円/);
+    expect(v.choices[0].notice).toMatch(/最初の3か月は月10枚まで、4か月目からは月60枚まで/);
     expect(v.upgrades).toEqual([]);
     expect(v.canManage).toBe(false);
   });
@@ -99,7 +99,8 @@ describe("S1 申し込み（はじめの3か月）→ 月10枚", () => {
     expect(req.body["subscription_data[metadata][app]"]).toBe("kakebo");
     expect(req.body["subscription_data[metadata][user_id]"]).toBe(u.id);
     expect(req.body.customer_email).toBe(u.email);
-    expect(req.body["custom_text[submit][message]"]).toMatch(/4か月目から/);
+    expect(req.body["custom_text[submit][message]"]).toMatch(/4か月目から自動で月500円（税込）/);
+    expect(req.body["custom_text[after_submit][message]"]).toContain("5,400円");
     expect(await contractRow(u)).toMatchObject({ plan: "intro", status: "active" });
     expect(await monthLimit(u)).toBe(10);
     const v = await view(u);
