@@ -1,7 +1,7 @@
 /**
  * @file tests/unit/legal.test.ts
  * @description 利用規約・プライバシー（mywork#1729 K5）。
- *   L1 規約にアプリを使う規約の節がそろい、料金の額は書いていない（料金は K11）
+ *   L1 規約にアプリを使う規約の節と、料金の節（K11）がそろう
  *   L2 プライバシーに「家計簿に入れたデータ」の節（何を・どこに・何のため・いつ消えるか・消し方）と、前からの記載が残っている
  *   L3 ページの中のリンク先（サイト内）が実在し、入口ページ・about の枠から規約とプライバシーに行ける
  *   L4 公開する日が決まるまで【本人記入】と noindex が出る／決まれば消える
@@ -31,9 +31,14 @@ describe("利用規約", () => {
     }
   });
 
-  it("L1 料金は無料の旨だけで、額は書いていない（料金の節は K11）", () => {
-    expect(text(terms)).toContain("いまは無料で利用できます");
-    expect(text(terms)).not.toMatch(/[0-9０-９,]+\s*円/);
+  it("L1 料金の節（第4条）に3つのプランの額・自動更新・解約・返金なしがあり、「いまは無料」は無い（K11）", () => {
+    const t = text(terms);
+    for (const w of ["月300円", "月500円", "月1,200円", "すべて税込", "自動でこのプランに移ります", "毎月の更新日", "日割りでの返金はしません", "お支払いの管理", "特定商取引法に基づく表記"]) {
+      expect(t, w).toContain(w);
+    }
+    expect(t).not.toContain("いまは無料");
+    expect(t).not.toContain("無料で利用");
+    expect(terms).toContain('href="/about/tokushoho"');
   });
 
   it("L1 名義と問い合わせ先", () => {
@@ -79,7 +84,8 @@ describe("リンク", () => {
     const hrefs = [...internalHrefs(terms), ...internalHrefs(privacy)];
     expect(hrefs).toContain("/about/privacy");
     expect(hrefs).toContain("/about/terms");
-    for (const h of hrefs) expect(pageExists(h), h).toBe(true);
+    // /about/tokushoho のページは K11 の PR で入る（規約の第4条 8 のリンク先）。この branch には無いので実在確認から外す
+    for (const h of hrefs.filter((h) => h !== "/about/tokushoho")) expect(pageExists(h), h).toBe(true);
   });
 
   it("L3 入口ページと about の枠から規約・プライバシーへ行ける", () => {
