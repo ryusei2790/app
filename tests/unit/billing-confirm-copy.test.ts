@@ -40,7 +40,7 @@ describe("D2 確認の行", () => {
     expect(confirmRows("intro", NOW).map((r) => r.key)).toEqual(["plan", "today", "intro", "switch", "term", "payment", "cancel", "afterCancel", "year"]);
     expect(rows("intro")).toEqual({
       plan: PRICE_HEADLINE,
-      today: "300円（税込）。レシートの写真の読み取りは月10枚まで。",
+      today: "300円（税込）。決済が終わるとすぐ使えます。レシートの写真の読み取りは月10枚まで。",
       intro: "2027年1月13日・2027年2月13日に、300円（税込）ずつ。",
       switch: "2027年3月13日のお支払いから、何もしなければ自動で月500円（税込）の60枚プラン（レシートの写真の読み取り 月60枚まで）に移ります。",
       term: CONTRACT_TERM_TEXT,
@@ -58,7 +58,7 @@ describe("D2 確認の行", () => {
     expect(r.map((x) => x.key)).toEqual(["plan", "today", "next", "term", "payment", "cancel", "afterCancel", "year"]);
     expect(rows("large")).toMatchObject({
       plan: "150枚プラン 月1,200円（税込）",
-      today: "1,200円（税込）。レシートの写真の読み取りは月150枚まで。",
+      today: "1,200円（税込）。決済が終わるとすぐ使えます。レシートの写真の読み取りは月150枚まで。",
       next: "2027年1月13日。その後も毎月の更新日に1,200円（税込）。",
       year: "150枚プランのまま1年使った場合、1,200円×12か月＝14,400円（税込）。あくまで目安です。",
     });
@@ -66,7 +66,7 @@ describe("D2 確認の行", () => {
   it("standard: 500円・60枚・6,000円。「自動で月500円」は含まない", () => {
     expect(rows("standard")).toMatchObject({
       plan: "60枚プラン 月500円（税込）",
-      today: "500円（税込）。レシートの写真の読み取りは月60枚まで。",
+      today: "500円（税込）。決済が終わるとすぐ使えます。レシートの写真の読み取りは月60枚まで。",
       next: "2027年1月13日。その後も毎月の更新日に500円（税込）。",
       year: "60枚プランのまま1年使った場合、500円×12か月＝6,000円（税込）。あくまで目安です。",
     });
@@ -90,6 +90,10 @@ describe("D3 Stripe の画面の文", () => {
     const m = checkoutSubmitMessage("intro", NOW);
     expect(m).toContain("4か月目から自動で月500円（税込）");
     expect(m).toContain("2027年3月13日のお支払いから月500円（60枚プラン・レシートの写真の読み取り 月60枚まで）");
+    // 最終確認画面（押すと申込みが終わる＝Stripe の画面）にも分量と提供の時期（照合表 K3-11・K3-13）
+    expect(m).toContain("レシートの写真の読み取りは、最初の3か月は月10枚まで。");
+    expect(m).toContain("決済が終わるとすぐ使えます。");
+    expect(checkoutSubmitMessage("large", NOW)).toContain("レシートの写真の読み取りは月150枚まで。");
     expect(checkoutAfterSubmitMessage("intro")).toContain("300円×3か月＋500円×9か月＝5,400円（税込）");
     expect(checkoutAfterSubmitMessage("large")).toContain("14,400円");
   });

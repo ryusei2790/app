@@ -93,7 +93,7 @@ export function confirmRows(choice: PlanId, now: Date): ConfirmRow[] {
   if (choice === "intro") {
     return [
       { key: "plan", label: "申し込む内容", text: PRICE_HEADLINE },
-      { key: "today", label: "今日のお支払い", text: `${yen(I.priceYen)}（税込）。レシートの写真の読み取りは月${I.receiptMonth}枚まで。` },
+      { key: "today", label: "今日のお支払い", text: `${yen(I.priceYen)}（税込）。決済が終わるとすぐ使えます。レシートの写真の読み取りは月${I.receiptMonth}枚まで。` },
       { key: "intro", label: "2回目・3回目のお支払い", text: `${at(1)}・${at(2)}に、${yen(I.priceYen)}（税込）ずつ。` },
       { key: "switch", label: "4か月目から", text: `${at(3)}のお支払いから、何もしなければ自動で月${yen(S.priceYen)}（税込）の${S.receiptMonth}枚プラン（レシートの写真の読み取り 月${S.receiptMonth}枚まで）に移ります。` },
       term, ...rest,
@@ -102,22 +102,22 @@ export function confirmRows(choice: PlanId, now: Date): ConfirmRow[] {
   const p = PLANS[choice];
   return [
     { key: "plan", label: "申し込む内容", text: `${p.label} 月${yen(p.priceYen)}（税込）` },
-    { key: "today", label: "今日のお支払い", text: `${yen(p.priceYen)}（税込）。レシートの写真の読み取りは月${p.receiptMonth}枚まで。` },
+    { key: "today", label: "今日のお支払い", text: `${yen(p.priceYen)}（税込）。決済が終わるとすぐ使えます。レシートの写真の読み取りは月${p.receiptMonth}枚まで。` },
     { key: "next", label: "次のお支払い", text: `${at(1)}。その後も毎月の更新日に${yen(p.priceYen)}（税込）。` },
     term, ...rest,
   ];
 }
 
-const SUBMIT_TAIL = "お支払いは申し込みの時に1か月分、その後は毎月の更新日に、このカードから自動で。解約は家計簿の設定の「プラン」→「お支払いの管理」から。解約すると次の更新日からのお支払いが止まり、支払い済みの期間の終わりまで使えます。日割りの返金はありません。";
+const SUBMIT_TAIL = "決済が終わるとすぐ使えます。お支払いは申し込みの時に1か月分、その後は毎月の更新日に、このカードから自動で。解約は家計簿の設定の「プラン」→「お支払いの管理」から。解約すると次の更新日からのお支払いが止まり、支払い済みの期間の終わりまで使えます。日割りの返金はありません。";
 
 /** Stripe Checkout の支払いボタンの上（custom_text.submit。1,200 字まで・平文） */
 export function checkoutSubmitMessage(choice: PlanId, now: Date): string {
   if (choice === "intro") {
     const sw = formatJa(addMonthsClamped(jstDate(now), INTRO_MONTHS));
-    return `${PRICE_HEADLINE}。今日のお申し込みなら、${sw}のお支払いから月${yen(S.priceYen)}（${S.label}・レシートの写真の読み取り 月${S.receiptMonth}枚まで）になり、解約するまで毎月自動で更新されます。${SUBMIT_TAIL}`;
+    return `${PRICE_HEADLINE}。レシートの写真の読み取りは、最初の${INTRO_MONTHS}か月は月${I.receiptMonth}枚まで。今日のお申し込みなら、${sw}のお支払いから月${yen(S.priceYen)}（${S.label}・レシートの写真の読み取り 月${S.receiptMonth}枚まで）になり、解約するまで毎月自動で更新されます。${SUBMIT_TAIL}`;
   }
   const p = PLANS[choice];
-  return `${p.label} 月${yen(p.priceYen)}（税込）。解約するまで毎月自動で更新されます。${SUBMIT_TAIL}`;
+  return `${p.label} 月${yen(p.priceYen)}（税込）。レシートの写真の読み取りは月${p.receiptMonth}枚まで。解約するまで毎月自動で更新されます。${SUBMIT_TAIL}`;
 }
 
 /** Stripe Checkout の支払いボタンの下（custom_text.after_submit。1,200 字まで・平文） */
