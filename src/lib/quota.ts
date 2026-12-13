@@ -5,6 +5,8 @@
  * 上限: 1人 1日5枚・月30枚、アプリ全体 月3,000枚（環境変数で変えられる）。
  * 社長アカウント（OWNER_USER_IDS）は全体の上限から除き、全体の枚数にも数えない（本人決定 2026-10-08）。
  * 社長は1日・月の上限もなし（本人決定 2026-10-30 mywork#878）。使った記録（費用の把握用）は残す。
+ * プランの契約がある人（mywork#1729 K8）は、プランの月の枚数だけ（1日の上限なし・全体の上限から外す）。
+ * 人ごとの上限の決め方は lib/billing/plans.ts の receiptQuotaFor。契約なしの人は K10 までは上の無料の上限のまま。
  *
  * 使い方（レシート API）:
  *   const q = await reserveReceiptParse(user);      // 上限内なら予約（ここで1枚分を押さえる）
@@ -14,7 +16,8 @@
  * 予約と数える処理は DB 関数の中で1本に並べて行うので、同時に何回呼ばれても上限を超えない（L5）。
  */
 
-import { isOwner } from "@/lib/features";
+import { getEntitlement } from "@/lib/billing/entitlement";
+import { planMonthCapMessage, receiptQuotaFor, type Entitlement } from "@/lib/billing/plans";
 import { countReceiptUsage, finishReceiptParseRow, reserveReceiptParseRow, type ReceiptParseOutcome } from "@/lib/admin-db";
 
 export type QuotaReason = "user_day" | "user_month" | "global_month";
@@ -53,9 +56,6 @@ export function quotaMessage(reason: QuotaReason, limits: QuotaLimits = quotaLim
 
 type User = { id: string; email?: string };
 
-/** 社長の上限の代わり（DB 関数の integer に収まる最大値） */
-const UNLIMITED = 2147483647;
-
 export type ReserveResult =
   | { ok: true; logId: string }
   | { ok: false; reason: QuotaReason; message: string };
@@ -66,19 +66,28 @@ export type ReserveResult =
  */
 export async function reserveReceiptParse(user: User, opts: { now?: Date } = {}): Promise<ReserveResult> {
   const limits = quotaLimits();
-  const owner = isOwner(user);
+  const now = opts.now ?? new Date();
+  // 1. その人の上限を決める（本人＝上限なし／プラン＝月の枚数だけ／契約なし＝今の無料の上限）
+  const ent = await getEntitlement(user, { now });
+  const q = receiptQuotaFor(ent, limits);
+  // 2. 予約（判定と記録は DB 関数の中で1本に並べる: L5）
   const r = await reserveReceiptParseRow({
     userId: user.id,
-    // 社長は DB 関数の判定に当たらない大きさを渡す（予約・記録の流れは一般ユーザーと同じ）
-    userMonth: owner ? UNLIMITED : limits.userMonth,
-    userDay: owner ? UNLIMITED : limits.userDay,
+    userMonth: q.userMonth,
+    userDay: q.userDay,
     globalMonth: limits.globalMonth,
-    exemptGlobal: owner,
-    now: opts.now ?? new Date(),
+    exemptGlobal: q.exemptGlobal,
+    now,
   });
   if (r.logId) return { ok: true, logId: r.logId };
   const reason = r.reason as QuotaReason;
-  return { ok: false, reason, message: quotaMessage(reason, limits) };
+  return { ok: false, reason, message: messageFor(reason, ent, limits) };
+}
+
+/** 断るときの文。プランの人が月の上限に当たったら、プランの名前と枚数で書く */
+function messageFor(reason: QuotaReason, ent: Entitlement, limits: QuotaLimits): string {
+  if (ent.kind === "plan" && reason === "user_month") return planMonthCapMessage(ent.plan!);
+  return quotaMessage(reason, limits);
 }
 
 /** 予約を閉じる。succeeded だけが枚数に数える（failed・cancelled は数えない: L6） */
@@ -99,15 +108,53 @@ export interface ReceiptUsage {
   available: boolean;
   /** 社長アカウント（回数の上限なし）。画面は残り枚数の代わりに「上限なし」と出す */
   unlimited: boolean;
+  /** 1日の上限が無い（プランの人）。画面は「今月あと◯枚」だけを出す。day は month と同じ数にしてある */
+  noDailyLimit: boolean;
+  /** 契約中のプラン（無ければ null）。画面に名前を出す用 */
+  plan: { id: string; label: string } | null;
 }
 
 /** 残り回数（画面の表示用） */
 export async function getReceiptUsage(user: User, opts: { now?: Date } = {}): Promise<ReceiptUsage> {
   const limits = quotaLimits();
-  const c = await countReceiptUsage(user.id, opts.now ?? new Date());
-  const day = { used: c.usedDay, limit: limits.userDay, remaining: Math.max(0, limits.userDay - c.usedDay) };
-  const month = { used: c.usedMonth, limit: limits.userMonth, remaining: Math.max(0, limits.userMonth - c.usedMonth) };
-  if (isOwner(user)) return { day, month, available: true, unlimited: true };
+  const now = opts.now ?? new Date();
+  const ent = await getEntitlement(user, { now });
+  const c = await countReceiptUsage(user.id, now);
+  const usage = (used: number, limit: number) => ({ used, limit, remaining: Math.max(0, limit - used) });
+
+  // 本人: 上限なし（数は無料の上限で出すが、画面は「上限なし」と出す。前と同じ）
+  if (ent.kind === "owner") {
+    return {
+      day: usage(c.usedDay, limits.userDay),
+      month: usage(c.usedMonth, limits.userMonth),
+      available: true,
+      unlimited: true,
+      noDailyLimit: false,
+      plan: null,
+    };
+  }
+  // プラン: 月の枚数だけ。1日の上限は無いので、day は「今日読んだ数」と今月の残りをそのまま入れる
+  if (ent.kind === "plan") {
+    const month = usage(c.usedMonth, ent.plan!.receiptMonth);
+    return {
+      day: { used: c.usedDay, limit: month.limit, remaining: month.remaining },
+      month,
+      available: month.remaining > 0,
+      unlimited: false,
+      noDailyLimit: true,
+      plan: { id: ent.plan!.id, label: ent.plan!.label },
+    };
+  }
+  // 契約なし: 今の無料の上限（K10 までは前と同じ）
+  const day = usage(c.usedDay, limits.userDay);
+  const month = usage(c.usedMonth, limits.userMonth);
   const globalOpen = c.usedGlobal < limits.globalMonth;
-  return { day, month, available: day.remaining > 0 && month.remaining > 0 && globalOpen, unlimited: false };
+  return {
+    day,
+    month,
+    available: day.remaining > 0 && month.remaining > 0 && globalOpen,
+    unlimited: false,
+    noDailyLimit: false,
+    plan: null,
+  };
 }

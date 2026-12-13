@@ -92,7 +92,8 @@ export function capBatch(selected: number, usage: ReceiptUsageView | null): CapR
   if (dropped === 0) return { take, dropped, message: null };
   // どちらで切ったかで文を変える。残り回数の方が小さければ回数の文（いつ戻るかが分かるように今日／今月を分ける）
   if (quota < BATCH_MAX && quota < selected) {
-    const which = usage && usage.month.remaining < usage.day.remaining ? "今月" : "今日";
+    // 1日の上限が無いプランの人（K8）は今月だけ
+    const which = usage && (usage.noDailyLimit || usage.month.remaining < usage.day.remaining) ? "今月" : "今日";
     return { take, dropped, message: `${which}はあと${quota}枚まで読めます。選んだ${selected}枚のうち先頭の${take}枚を読み、${dropped}枚を外しました。` };
   }
   return { take, dropped, message: `一度に読めるのは${BATCH_MAX}枚までです。選んだ${selected}枚のうち先頭の${take}枚を読み、${dropped}枚を外しました。` };
