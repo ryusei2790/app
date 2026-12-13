@@ -14,6 +14,7 @@
 
 "use client";
 
+import type { ReceiptUsageView } from "@/lib/receipt/usage-text";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ReceiptCapture, type ParseResult } from "./ReceiptCapture";
@@ -22,7 +23,8 @@ import { ReceiptBatch } from "./ReceiptBatch";
 import { capBatch } from "@/lib/receipt/batch";
 import { fetchMonthSummary, monthTotalMessage } from "@/lib/transactions/saved-note";
 
-type Usage = { day: { remaining: number; limit?: number }; month: { remaining: number; limit?: number }; available: boolean; unlimited?: boolean };
+/** GET /api/v1/usage の形。プランの人の noDailyLimit・plan（K8）も画面まで渡す */
+type Usage = ReceiptUsageView;
 
 const yen = (n: number) => `¥${n.toLocaleString("ja-JP")}`;
 

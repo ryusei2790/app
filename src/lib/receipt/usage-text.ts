@@ -12,6 +12,9 @@ export interface ReceiptUsageView {
   month: { remaining: number; limit?: number };
   available: boolean;
   unlimited?: boolean;
+  /** プランの人（mywork#1729 K8）。1日の上限が無いので「月◯枚」だけを出す */
+  noDailyLimit?: boolean;
+  plan?: { id: string; label: string } | null;
 }
 
 /** 既定の上限（usage を読む前・limit が無い古い応答のとき）。lib/quota.ts の既定と同じ */
@@ -23,6 +26,7 @@ export function quotaLine(usage: ReceiptUsageView | null): string {
   if (usage?.unlimited) return "このアカウントは回数の上限がありません。";
   const day = usage?.day.limit ?? DEFAULT_DAY;
   const month = usage?.month.limit ?? DEFAULT_MONTH;
+  if (usage?.noDailyLimit) return `${usage.plan?.label ? `${usage.plan.label}: ` : ""}月${month}枚まで使えます。`;
   return `1日${day}枚・月${month}枚まで使えます。`;
 }
 

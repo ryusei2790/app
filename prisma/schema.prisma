@@ -43,6 +43,7 @@ model Profile {
   closingSetting   ClosingSetting?
   closingReports   ClosingReport[]
   monthlyGoals     MonthlyGoal[]
+  planContract     PlanContract?
 
   @@map("profiles")
 }
@@ -418,4 +419,25 @@ model MonthlyGoal {
 
   @@id([userId, month])
   @@map("monthly_goals")
+}
+
+/// プランの契約（mywork#1729 K8、migration 20261213000000）。1人1行。書くのは K9 の Stripe の Webhook（管理者接続）だけ。
+/// 読むのは lib/admin-db.ts の readPlanContractRow（生の SQL。表が無い本番でも止まらないように）
+model PlanContract {
+  userId               String    @id @map("user_id") @db.Uuid
+  /// "intro" | "standard" | "large"（lib/billing/plans.ts）
+  plan                 String
+  /// Stripe の subscription.status と同じ言葉
+  status               String
+  startedAt            DateTime  @default(now()) @map("started_at") @db.Timestamptz
+  currentPeriodEnd     DateTime? @map("current_period_end") @db.Timestamptz
+  cancelAtPeriodEnd    Boolean   @default(false) @map("cancel_at_period_end")
+  stripeCustomerId     String?   @unique @map("stripe_customer_id")
+  stripeSubscriptionId String?   @unique @map("stripe_subscription_id")
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime  @default(now()) @map("updated_at") @db.Timestamptz
+
+  profile Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("plan_contracts")
 }

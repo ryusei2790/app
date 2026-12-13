@@ -21,7 +21,7 @@ import {
 /** アプリが使う表（public スキーマ）。新しい表を足したらここにも足す */
 const APP_TABLES = [
   "profiles", "accounts", "categories", "fixed_costs", "csv_imports", "transactions", "receipt_parse_logs", "receipts",
-  "budget_frames", "budget_rules", "feature_requests", "lp_views", "waitlist_signups", "monthly_goals",
+  "budget_frames", "budget_rules", "feature_requests", "lp_views", "waitlist_signups", "monthly_goals", "plan_contracts",
 ];
 
 let A: TestUser;

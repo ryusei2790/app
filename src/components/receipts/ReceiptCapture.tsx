@@ -144,7 +144,9 @@ export function ReceiptCapture({ usage, onParsed, onPickMany }: Props) {
         <p className="text-xs text-gray-500" data-testid="receipt-remaining">
           {usage.unlimited
             ? "回数の上限なし（本人アカウント）"
-            : `今日あと ${usage.day.remaining} 枚 ／ 今月あと ${usage.month.remaining} 枚`}
+            : usage.noDailyLimit
+              ? `今月あと ${usage.month.remaining} 枚${usage.plan ? `（${usage.plan.label}）` : ""}`
+              : `今日あと ${usage.day.remaining} 枚 ／ 今月あと ${usage.month.remaining} 枚`}
         </p>
       )}
 

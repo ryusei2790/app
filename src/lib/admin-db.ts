@@ -114,6 +114,45 @@ async function recordReceiptParseOutcome(logId: string, userId: string, outcome:
   }
 }
 
+// ─── プランの契約（mywork#1729 K8）。書くのは K9 の Webhook、ここは読むだけ ─────────────
+
+/** 契約の表の1行（読むのに要る所だけ。Stripe の ID は返さない） */
+export interface PlanContractRow {
+  plan: string;
+  status: string;
+  currentPeriodEnd: Date | null;
+}
+
+/**
+ * Postgres の「表が無い」（42P01）か。Prisma（driver adapter）はエラーの形が版で変わるので、
+ * 入れ子の code・originalCode とメッセージのどこかに出ていれば当たりとする
+ */
+export function isUndefinedTableError(e: unknown, depth = 0): boolean {
+  if (!e || typeof e !== "object" || depth > 4) return false;
+  const o = e as Record<string, unknown>;
+  for (const k of ["code", "originalCode"]) if (o[k] === "42P01") return true;
+  if (typeof o.message === "string" && /42P01|relation "?(public\.)?plan_contracts"? does not exist/.test(o.message)) return true;
+  for (const k of ["meta", "cause", "driverAdapterError"]) if (isUndefinedTableError(o[k], depth + 1)) return true;
+  return false;
+}
+
+/**
+ * 本人の契約を読む。無ければ null。
+ * 表がまだ無い本番（migration 20261213000000 の前）でも読み取りを止めないよう、**表が無いときだけ** null を返す
+ * （＝契約なし＝今の無料の上限のまま）。ほかのエラーは投げる（払っている人を黙って下げないため）
+ */
+export async function readPlanContractRow(userId: string): Promise<PlanContractRow | null> {
+  try {
+    const rows = await prisma.$queryRaw<{ plan: string; status: string; current_period_end: Date | null }[]>`
+      SELECT plan, status, current_period_end FROM public.plan_contracts WHERE user_id = ${userId}::uuid`;
+    const r = rows[0];
+    return r ? { plan: r.plan, status: r.status, currentPeriodEnd: r.current_period_end } : null;
+  } catch (e) {
+    if (isUndefinedTableError(e)) return null;
+    throw e;
+  }
+}
+
 /** 使った枚数（本人の今日・今月、全体の今月） */
 export async function countReceiptUsage(userId: string, now: Date): Promise<ReceiptUsageCounts> {
   const rows = await prisma.$queryRaw<{ used_day: number; used_month: number; used_global: number }[]>`
