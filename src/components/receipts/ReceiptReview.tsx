@@ -14,6 +14,11 @@
  *   - 口座は前回保存に使ったものを選んでおく（無ければ、口座が1つならそれ。KU09）
  *   - 保存ボタンを画面の下に固定（長いレシートでも、開いたときから見える。KU17）。入力欄の文字は 16px
  *
+ * mywork#1846（重複確認）:
+ *   - 「保存」を押したら、保存の前に日付×合計で今のデータを照合する（lib/receipt/duplicates.ts）。
+ *     同じものがもう入っていそうなら確認の板（DuplicateConfirm）を出し、「入れない」か「それでも入れる」を選んでもらう。
+ *     照合に失敗したときは確認なしでそのまま保存する（照合は助言。保存を止めない）。保存 API・一覧の「この内容にする」は変えない
+ *
  * mywork#1703（まとめて取り込み・選択 4 B）:
  *   - 一覧から1枚を開いて直すときにも使う。initial（前に直した中身）で始め、onConfirm があれば
  *     「保存」の代わりに「この内容にする」で中身を親に返す（このときは保存 API を呼ばない。保存は一覧の「まとめて保存」）
@@ -46,6 +51,8 @@ import {
 import { readLastAccountId, writeLastAccountId } from "@/lib/transactions/saved-note";
 import { errorMessage } from "@/lib/errors/api-error";
 import { activeWarnings, type ReviewValues } from "@/lib/receipt/batch";
+import { candidateText, checkDuplicates, shortDateText, type DuplicateCandidate } from "@/lib/receipt/duplicates";
+import { DuplicateConfirm } from "./DuplicateConfirm";
 
 /** 保存できたときに親（ReceiptFlow）へ渡す中身。「〇〇 ¥1,234 を保存しました（食費 ¥1,000・日用品 ¥234）」に使う */
 export interface ReceiptSaved {
@@ -94,6 +101,10 @@ export function ReceiptReview({
   const [accountId, setAccountId] = useState(() => initial?.accountId || defaultAccountId || readLastAccountId());
   const [categoryId, setCategoryId] = useState(initial?.categoryId ?? "");
   const [saving, setSaving] = useState(false);
+  // 重複確認（mywork#1846）: 照合中・確認の板に出す候補・「入れない」を選んだ知らせ
+  const [checking, setChecking] = useState(false);
+  const [dups, setDups] = useState<DuplicateCandidate[] | null>(null);
+  const [declined, setDeclined] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [photoOpen, setPhotoOpen] = useState(false);
   // 明細（品名・金額・カテゴリを直せる形）。カテゴリは選び直すまで AI の案に従う（resolveCategory）
@@ -132,23 +143,25 @@ export function ReceiptReview({
     );
   }
 
-  async function handleSave(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
+  /** 保存の前の検査。通れば保存する中身（明細）を返す。通らなければ画面にエラーを出して null */
+  function validate() {
     if (!merchant || !date || !total || !account) {
       setError("店名・日付・合計・口座を入力してください");
-      return;
+      return null;
     }
     const saveItems = toSaveItems(items, rowCategory);
     if (!saveItems.ok) {
       setError(saveItems.message);
-      return;
+      return null;
     }
-    if (onConfirm) {
-      // 一覧の1枚: 中身を返すだけ。口座は一覧の口座と同じなら空にしておく（一覧で口座を変えたらそちらに従う）
-      onConfirm({ merchant, date, total, accountId: account === defaultAccountId ? "" : account, categoryId, items });
-      return;
-    }
+    return saveItems.items;
+  }
+
+  /** 保存 API を呼ぶ（照合を済ませた後、または「それでも入れる」から） */
+  async function doSave() {
+    setError(null);
+    const saveItems = validate();
+    if (!saveItems) return;
     setSaving(true);
     try {
       const res = await fetch("/api/v1/receipts", {
@@ -160,7 +173,7 @@ export function ReceiptReview({
           transaction_date: date,
           total: Number(total),
           merchant,
-          items: saveItems.items,
+          items: saveItems,
           model,
         }),
       });
@@ -179,6 +192,31 @@ export function ReceiptReview({
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setDeclined(false);
+    const saveItems = validate();
+    if (!saveItems) return;
+    if (onConfirm) {
+      // 一覧の1枚: 中身を返すだけ。口座は一覧の口座と同じなら空にしておく（一覧で口座を変えたらそちらに従う）
+      onConfirm({ merchant, date, total, accountId: account === defaultAccountId ? "" : account, categoryId, items });
+      return;
+    }
+    // 保存の前に、同じものがもう入っていないか照合する（押すたびに照合し直す。失敗したら確認なしで保存）
+    setChecking(true);
+    const found = await checkDuplicates([
+      { transaction_date: date, total: Number(total), merchant, items: saveItems.map((i) => ({ name: i.name, amount: i.amount })) },
+    ]);
+    setChecking(false);
+    const candidates = found?.[0] ?? [];
+    if (candidates.length > 0) {
+      setDups(candidates);
+      return;
+    }
+    await doSave();
   }
 
   // 入力欄の文字は 16px（text-base）。16px 未満だと iPhone の Safari が欄を押したときに画面を拡大する（KU21）
@@ -322,6 +360,12 @@ export function ReceiptReview({
       </section>
 
       {error && <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</div>}
+      {declined && (
+        <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800 space-y-1" role="status" data-testid="dup-declined">
+          <p>保存しませんでした。同じものは収支一覧で確かめられます</p>
+          <Link href="/transactions" className="inline-flex min-h-11 items-center font-medium underline">収支一覧へ</Link>
+        </div>
+      )}
 
       {/* 保存ボタンは画面の下に固定（長いレシートでも見える。KU17）。下のタブの上（main の中）に止まる */}
       <div className="sticky bottom-0 -mx-4 border-t border-gray-200 bg-white/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
@@ -333,11 +377,27 @@ export function ReceiptReview({
         <div className="flex gap-2">
           <button type="button" onClick={onRetake} className="min-h-11 flex-1 rounded-lg border border-gray-300 py-2 text-sm text-gray-600">{retakeLabel}</button>
           {/* 口座の一覧を読み込み終わるまでは押せない（読み込み前に押すと「口座が無い」扱いになるため） */}
-          <button type="submit" disabled={saving || accountsLoading} className="min-h-11 flex-1 rounded-lg bg-blue-600 py-2 text-sm font-medium text-white disabled:opacity-50">
-            {saving ? "保存中…" : onConfirm ? "この内容にする" : "保存"}
+          <button type="submit" disabled={saving || checking || accountsLoading} className="min-h-11 flex-1 rounded-lg bg-blue-600 py-2 text-sm font-medium text-white disabled:opacity-50">
+            {checking ? "確かめています…" : saving ? "保存中…" : onConfirm ? "この内容にする" : "保存"}
           </button>
         </div>
       </div>
+      {dups && (
+        <DuplicateConfirm
+          mode="single"
+          dateText={shortDateText(date)}
+          totalText={yen(Number(total))}
+          lines={dups.map((c) => ({ text: candidateText(c), sameMerchant: c.sameMerchant, sameItems: c.sameItems, accountName: c.accountName }))}
+          onDecline={() => {
+            setDups(null);
+            setDeclined(true);
+          }}
+          onProceed={() => {
+            setDups(null);
+            void doSave();
+          }}
+        />
+      )}
     </form>
   );
 }
