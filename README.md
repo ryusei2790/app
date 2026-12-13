@@ -258,6 +258,7 @@ src/
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase Secret キー（サーバーサイドのみ） |
 | `DATABASE_URL` | PostgreSQL 接続 URL（Prisma 用） |
 | `OWNER_USER_IDS` | 社長専用機能（予算台帳）を使える Supabase ユーザー ID（カンマ区切り）。未設定なら誰も使えない。**値はコードに書かない** |
+| `STRIPE_*`（6つ） | プランの課金（mywork#1729 K9）。名前と意味は下の「環境変数」の表。欠けていれば課金は無効 |
 
 ---
 
@@ -304,6 +305,11 @@ npm test && npm run test:db
 | `RECEIPT_QUOTA_USER_DAY` / `_USER_MONTH` / `_GLOBAL_MONTH` | 読み取りの上限 | 5 / 30 / 3000 |
 | `CRON_SECRET` | 毎日の定期実行（`/api/cron/fixed-costs`、`vercel.json`）の鍵。未設定なら定期実行は 401 で動かない | なし |
 | `OWNER_USER_IDS` | 社長アカウント（予算台帳を使える・全体の読み取り上限から除く） | なし |
+| `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | Stripe の鍵と Webhook の署名の秘密（mywork#1729 K9）。**値はコードに書かない** | なし |
+| `STRIPE_STANDARD_PRICE_ID` / `STRIPE_LARGE_PRICE_ID` | 60枚プラン 月500円・150枚プラン 月1,200円の価格 ID（税込） | なし |
+| `STRIPE_INTRO_COUPON_ID` | はじめの3か月のクーポン（200円引き・3か月・60枚プランの商品だけ） | なし |
+| `STRIPE_PORTAL_CONFIGURATION_ID` | お支払いの管理の家計簿用の設定（口座の既定は CompanyBrain 用） | なし |
+| （Stripe の6つ） | どれか1つでも欠けたら課金は無効（設定の「プラン」は「準備中」、Webhook は 503） | — |
 
 ---
 

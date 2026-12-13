@@ -153,6 +153,79 @@ export async function readPlanContractRow(userId: string): Promise<PlanContractR
   }
 }
 
+// ─── プランの契約を Stripe から書く（mywork#1729 K9）。書くのはここだけ ─────────────
+
+/** 申し込み・お支払いの管理・上げるときに要る、本人の契約（Stripe の ID つき）。サーバーの中だけで使い、画面には出さない */
+export interface BillingContractRow {
+  plan: string;
+  status: string;
+  currentPeriodEnd: Date | null;
+  cancelAtPeriodEnd: boolean;
+  stripeCustomerId: string | null;
+  stripeSubscriptionId: string | null;
+}
+
+/** 本人の契約（Stripe の ID つき）。課金を使うときは表がある前提なので、表が無いエラーもそのまま投げる */
+export async function readBillingContract(userId: string): Promise<BillingContractRow | null> {
+  const rows = await prisma.$queryRaw<
+    {
+      plan: string;
+      status: string;
+      current_period_end: Date | null;
+      cancel_at_period_end: boolean;
+      stripe_customer_id: string | null;
+      stripe_subscription_id: string | null;
+    }[]
+  >`
+    SELECT plan, status, current_period_end, cancel_at_period_end, stripe_customer_id, stripe_subscription_id
+    FROM public.plan_contracts WHERE user_id = ${userId}::uuid`;
+  const r = rows[0];
+  return r
+    ? {
+        plan: r.plan,
+        status: r.status,
+        currentPeriodEnd: r.current_period_end,
+        cancelAtPeriodEnd: r.cancel_at_period_end,
+        stripeCustomerId: r.stripe_customer_id,
+        stripeSubscriptionId: r.stripe_subscription_id,
+      }
+    : null;
+}
+
+/** 利用者がいるか（退会した人の契約の通知で、表に書けない行を書こうとしないため） */
+export async function authUserExists(userId: string): Promise<boolean> {
+  const rows = await prisma.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM auth.users WHERE id = ${userId}::uuid`;
+  return (rows[0]?.n ?? 0) > 0;
+}
+
+/**
+ * Stripe の契約を契約の表に写す（1人1行）。started_at は最初の1回だけ（プランを変えても動かさない。K10 が使う）
+ * 引数は lib/billing/stripe-sync.ts が Stripe から取り直した契約で作ったものだけ
+ */
+export async function upsertPlanContractFromStripe(row: {
+  userId: string;
+  plan: string;
+  status: string;
+  currentPeriodEnd: Date | null;
+  cancelAtPeriodEnd: boolean;
+  stripeCustomerId: string;
+  stripeSubscriptionId: string;
+}): Promise<void> {
+  await prisma.$executeRaw`
+    INSERT INTO public.plan_contracts
+      (user_id, plan, status, current_period_end, cancel_at_period_end, stripe_customer_id, stripe_subscription_id)
+    VALUES (${row.userId}::uuid, ${row.plan}, ${row.status}, ${row.currentPeriodEnd}::timestamptz,
+            ${row.cancelAtPeriodEnd}, ${row.stripeCustomerId}, ${row.stripeSubscriptionId})
+    ON CONFLICT (user_id) DO UPDATE SET
+      plan = EXCLUDED.plan,
+      status = EXCLUDED.status,
+      current_period_end = EXCLUDED.current_period_end,
+      cancel_at_period_end = EXCLUDED.cancel_at_period_end,
+      stripe_customer_id = EXCLUDED.stripe_customer_id,
+      stripe_subscription_id = EXCLUDED.stripe_subscription_id,
+      updated_at = now()`;
+}
+
 /** 使った枚数（本人の今日・今月、全体の今月） */
 export async function countReceiptUsage(userId: string, now: Date): Promise<ReceiptUsageCounts> {
   const rows = await prisma.$queryRaw<{ used_day: number; used_month: number; used_global: number }[]>`

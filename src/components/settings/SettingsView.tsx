@@ -16,6 +16,7 @@ import type { Account, Category } from "@/types/database";
 import { DataFlowTable } from "./DataFlowTable";
 import { DataPanel } from "./DataPanel";
 import { AiConnectionPanel } from "./AiConnectionPanel";
+import { PlanPanel } from "./PlanPanel";
 import { apiErrorMessage, errorMessage } from "@/lib/errors/api-error";
 
 /**
@@ -62,13 +63,14 @@ function RenameRow({ label, initial, onSave, onCancel }: {
   );
 }
 
-type Tab = "accounts" | "categories" | "data" | "data-flow" | "ai";
+type Tab = "accounts" | "categories" | "data" | "data-flow" | "ai" | "plan";
 const TAB_LABELS: Record<Tab, string> = {
   accounts: "口座管理",
   categories: "カテゴリ管理",
   data: "データと書き出し",
   "data-flow": "データの流れ",
   ai: "AI との接続",
+  plan: "プラン",
 };
 
 const ACCOUNT_TYPES = [
@@ -77,14 +79,14 @@ const ACCOUNT_TYPES = [
   { value: "bank", label: "銀行口座" },
 ] as const;
 
-/** /settings#ai で「AI との接続」を開く（同意画面・MCP の案内からのリンク。mywork#882） */
+/** /settings#ai で「AI との接続」、/settings#plan で「プラン」を開く（同意画面・MCP の案内・決済から戻るリンク。mywork#882・#1729 K9） */
 function subscribeHash(onChange: () => void) {
   window.addEventListener("hashchange", onChange);
   return () => window.removeEventListener("hashchange", onChange);
 }
 
 export function SettingsView() {
-  const hashTab = useSyncExternalStore(subscribeHash, () => (window.location.hash === "#ai" ? "ai" : null), () => null);
+  const hashTab = useSyncExternalStore(subscribeHash, () => (window.location.hash === "#ai" ? "ai" : window.location.hash === "#plan" ? "plan" : null), () => null);
   const [chosenTab, setTab] = useState<Tab | null>(null);
   const tab: Tab = chosenTab ?? hashTab ?? "accounts";
 
@@ -264,7 +266,7 @@ export function SettingsView() {
       {/* タブ */}
       {/* スマホ幅（375px）では1行に入らず、横スクロールだと右のタブが隠れるので 3列2行に並べる（前は 2列3行。KU25） */}
       <div className="grid grid-cols-3 border-b border-gray-200 sm:flex">
-        {(["accounts", "categories", "data", "data-flow", "ai"] as Tab[]).map((t) => (
+        {(["accounts", "categories", "data", "data-flow", "ai", "plan"] as Tab[]).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -287,6 +289,9 @@ export function SettingsView() {
 
       {/* ─── AI との接続（利用者の AI エージェントからの読み書き。mywork#882） ─────────── */}
       {tab === "ai" && <AiConnectionPanel />}
+
+      {/* ─── プラン（申し込み・上げる・お支払いの管理。mywork#1729 K9） ─────────── */}
+      {tab === "plan" && <PlanPanel />}
 
       {/* ─── 口座管理タブ ─────────────────────────────────── */}
       {tab === "accounts" && (

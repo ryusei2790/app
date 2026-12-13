@@ -43,6 +43,10 @@ export type ErrorCode =
   | "RATE_LIMITED"
   | "AI_UNAVAILABLE"
   | "CANCELLED"
+  /** 課金がまだ使えない（Stripe の設定が無い環境。mywork#1729 K9） */
+  | "BILLING_UNAVAILABLE"
+  /** カードで払えなかった（プランを上げるときの差額。mywork#1729 K9） */
+  | "PAYMENT_FAILED"
   | "INTERNAL_ERROR";
 
 // ─── Transactions ─────────────────────────────────────
