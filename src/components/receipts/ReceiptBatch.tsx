@@ -9,6 +9,10 @@
  *   3. 読めなかった写真: 一覧の最後にまとめて「もう一度読む／手入力する／捨てる」（選択 5 A）
  *   4. まとめて保存: ✓の付いた行を、今の保存 API で1件ずつ保存。失敗した行は理由を出して一覧に残す
  *
+ * mywork#1846（重複確認）: 「まとめて保存」の前に、✓の行を日付×合計で今のデータ（API 1回）と一覧の中で照合する。
+ * 当たりがあれば確認の板（DuplicateConfirm・まとめての形）を出し、「重なりそうな行を外して保存」「全部保存」「やめる」を選んでもらう。
+ * 当たった行には「⚠️ 同じものがあるかも」の印を出す（印は state の Map。lib/receipt/batch.ts の型は変えない）。照合に失敗したら確認なしで保存する。
+ *
  * 写真はこの端末の中だけで見せる（blob: URL）。行を捨てる・画面を離れるときに URL を返す。
  * 画面を離れたら読み取り中の分を取り消す（取り消しは回数に数えない）。サーバー・DB・回数の上限は変えない。
  */
@@ -36,9 +40,12 @@ import {
   summarizeEntry,
   updateEntry,
   type BatchEntry,
+  type ReceiptSaveBody,
   type ReviewValues,
 } from "@/lib/receipt/batch";
+import { candidateText, checkDuplicates, findInBatchDuplicates, shortDateText } from "@/lib/receipt/duplicates";
 import { ReceiptReview } from "./ReceiptReview";
+import { DuplicateConfirm, type DuplicateHit } from "./DuplicateConfirm";
 
 interface Props {
   /** 読む写真（10枚・残り回数で切ったあと） */
@@ -69,6 +76,10 @@ export function ReceiptBatch({ files, capMessage, unlimited, onUsageChanged, onR
   }, [entries]);
   const [editing, setEditing] = useState<Editing>(null);
   const [savingAll, setSavingAll] = useState(false);
+  // 重複確認（mywork#1846）: 照合中・確認の板に出す当たり・行ごとの印（entry id → 文・外したか）
+  const [checkingDup, setCheckingDup] = useState(false);
+  const [dupConfirm, setDupConfirm] = useState<{ hits: DuplicateHit[]; hitIds: number[]; rows: BatchEntry[] } | null>(null);
+  const [dupMarks, setDupMarks] = useState<Map<number, { text: string; excluded: boolean }>>(new Map());
   const [saved, setSaved] = useState<{ message: string; total: string | null } | null>(null);
   const { accounts, loading: accountsLoading, createAccount } = useAccounts();
   const { categories, loading: categoriesLoading } = useCategories("expense");
@@ -201,12 +212,12 @@ export function ReceiptBatch({ files, capMessage, unlimited, onUsageChanged, onR
    * まとめて保存: ✓の付いた行を、今の保存 API で1件ずつ保存する。
    * 1件ずつにするのは、失敗した1件だけを一覧に残し、ほかは保存できるようにするため（サーバーは変えない）
    */
-  async function saveAll() {
+  async function saveAll(rows: BatchEntry[] = ready) {
     setSavingAll(true);
     let lastDate: string | null = null;
     let savedNow = 0;
     let savedSum = 0;
-    for (const e of ready) {
+    for (const e of rows) {
       const check = checks.get(e.id);
       if (!check?.ok) continue;
       setEntries((cur) => updateEntry(cur, e.id, { status: "saving", error: null }));
@@ -234,6 +245,59 @@ export function ReceiptBatch({ files, capMessage, unlimited, onUsageChanged, onR
     setSaved({ message: `${savedNow}件 ${yen(savedSum)} を保存しました`, total: null });
     const total = monthTotalMessage({ type: "expense", date: lastDate }, await fetchMonthSummary(lastDate));
     if (alive.current) setSaved((cur) => (cur ? { ...cur, total } : cur));
+  }
+
+  /**
+   * 「まとめて保存」を押したとき: 保存の前に照合する。
+   * 1. ✓の行を API で1回照合（今のデータ）＋ 一覧の中の同じ日付×合計を見る（こちらは失敗しない）
+   * 2. 当たりが無い・照合に失敗 → そのまま保存。当たりがあれば確認の板を出す（保存はまだしない）
+   */
+  async function startSave() {
+    setDupMarks(new Map());
+    setCheckingDup(true);
+    const rows = ready;
+    const bodies = rows.map((e) => {
+      const b = (checks.get(e.id) as { ok: true; body: ReceiptSaveBody }).body;
+      return { transaction_date: b.transaction_date, total: b.total, merchant: b.merchant, items: b.items.map((i) => ({ name: i.name, amount: i.amount })) };
+    });
+    const found = await checkDuplicates(bodies);
+    setCheckingDup(false);
+    const inList = findInBatchDuplicates(rows.map((e, i) => ({ id: e.id, date: bodies[i].transaction_date, total: bodies[i].total })));
+    const hits: DuplicateHit[] = [];
+    const hitIds: number[] = [];
+    const marks = new Map<number, { text: string; excluded: boolean }>();
+    rows.forEach((e, i) => {
+      const lines: DuplicateHit["lines"] = [];
+      (found?.[i] ?? []).forEach((c) =>
+        lines.push({ text: `もう入っているもの: ${candidateText(c)}`, sameMerchant: c.sameMerchant, sameItems: c.sameItems, accountName: c.accountName })
+      );
+      const first = inList.get(e.id);
+      if (first !== undefined) {
+        const f = rows.find((x) => x.id === first);
+        const name = f?.values?.merchant || "前の行";
+        lines.push({ text: `この一覧の ${name} と同じ日付・合計です`, sameMerchant: false, sameItems: false, accountName: null });
+      }
+      if (lines.length === 0) return;
+      hitIds.push(e.id);
+      hits.push({ rowLabel: `${bodies[i].merchant} ${shortDateText(bodies[i].transaction_date)} ${yen(bodies[i].total)}`, lines });
+      marks.set(e.id, { text: lines[0].text.replace(/^もう入っているもの: /, ""), excluded: false });
+    });
+    if (hits.length === 0) {
+      await saveAll(rows);
+      return;
+    }
+    setDupMarks(marks);
+    setDupConfirm({ hits, hitIds, rows });
+  }
+
+  /** 確認の板の「重なりそうな n件を外して保存」: 当たった行の ✓ を外し、残りを保存 */
+  function excludeAndSave() {
+    if (!dupConfirm) return;
+    const { hitIds, rows } = dupConfirm;
+    setDupConfirm(null);
+    setDupMarks((cur) => new Map([...cur].map(([id, m]) => [id, { ...m, excluded: true }])));
+    setEntries((cur) => cur.map((e) => (hitIds.includes(e.id) ? { ...e, include: false } : e)));
+    void saveAll(rows.filter((e) => !hitIds.includes(e.id)));
   }
 
   // --- 1枚を開いて直す・手入力する（今の確認画面をそのまま使う） ---
@@ -389,6 +453,12 @@ export function ReceiptBatch({ files, capMessage, unlimited, onUsageChanged, onR
                         {s && s.warningCount > 0 ? <span className="text-amber-700"> ・ ⚠️{s.warningCount}</span> : null}
                         {e.status === "saved" ? " ・ 保存しました" : e.status === "saving" ? " ・ 保存中…" : " ・ 直す ›"}
                       </span>
+                      {dupMarks.get(e.id) && e.status !== "saved" && (
+                        <span className="block text-xs text-amber-800" data-testid="batch-dup-mark">
+                          ⚠️ 同じものがあるかも: {dupMarks.get(e.id)!.text}
+                          {dupMarks.get(e.id)!.excluded ? "（外しました）" : ""}
+                        </span>
+                      )}
                       {check && !check.ok && e.status !== "saved" && (
                         <span className="block text-xs text-red-600">要確認: {check.message}</span>
                       )}
@@ -460,15 +530,31 @@ export function ReceiptBatch({ files, capMessage, unlimited, onUsageChanged, onR
       )}
 
       {/* まとめて保存は画面の下に固定（一覧が長くても見える）。読み終わるまでは押せない（選択 4 B: 先に全部読む） */}
+      {dupConfirm && (
+        <DuplicateConfirm
+          mode="batch"
+          hits={dupConfirm.hits}
+          totalCount={dupConfirm.rows.length}
+          onExclude={excludeAndSave}
+          onSaveAll={() => {
+            const rows = dupConfirm.rows;
+            setDupConfirm(null);
+            setDupMarks(new Map());
+            void saveAll(rows);
+          }}
+          onCancel={() => setDupConfirm(null)}
+        />
+      )}
+
       {(ready.length > 0 || counts.reading || savingAll) && (
         <div className="sticky bottom-0 -mx-4 border-t border-gray-200 bg-white/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
           <button
             type="button"
-            onClick={saveAll}
-            disabled={counts.reading || savingAll || ready.length === 0 || accountsLoading || categoriesLoading}
+            onClick={() => void startSave()}
+            disabled={counts.reading || savingAll || checkingDup || ready.length === 0 || accountsLoading || categoriesLoading}
             className="min-h-11 w-full rounded-lg bg-blue-600 py-2 text-sm font-medium text-white disabled:opacity-50"
           >
-            {savingAll ? "保存中…" : counts.reading ? "読み終わると保存できます" : `まとめて保存（${ready.length}件）`}
+            {checkingDup ? "確かめています…" : savingAll ? "保存中…" : counts.reading ? "読み終わると保存できます" : `まとめて保存（${ready.length}件）`}
           </button>
         </div>
       )}
