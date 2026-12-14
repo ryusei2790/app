@@ -9,6 +9,7 @@
  *   R3 画面のログイン（client_id 無し）は今までどおり自分の行を読み書きできる（守りを足して壊していない）
  *   R4 mcp_calls は本人の行だけ読めて、他人の行は読めず、他人の名前で足せず、書き換え・削除もできない
  *   R5 RLS が有効な public の表すべてに制限ポリシーが付いている（表を足したときの付け忘れを検出）
+ *   R6 決算・目標の表3つ（mywork#1733 で印を足した）も、OAuth のトークンでは読めない・書けない。画面のログインでは今までどおり読める
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -97,6 +98,45 @@ describe("R4 mcp_calls", () => {
     const rows = await adminSql<{ ok: boolean }>("SELECT ok FROM mcp_calls WHERE user_id = $1", [A.id]);
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((r) => r.ok)).toBe(true);
+  });
+});
+
+describe("R6 決算・目標の表3つ（mywork#1733）", () => {
+  const TABLES = ["closing_settings", "closing_reports", "monthly_goals"] as const;
+
+  beforeAll(async () => {
+    await adminSql("INSERT INTO closing_settings (user_id, closing_day) VALUES ($1, 25) ON CONFLICT DO NOTHING", [A.id]);
+    await adminSql("INSERT INTO closing_reports (user_id, month, markdown) VALUES ($1, '2026-09', '## Aの9月') ON CONFLICT DO NOTHING", [A.id]);
+    await adminSql("INSERT INTO monthly_goals (user_id, month, expense_goal) VALUES ($1, '2026-10', 140000) ON CONFLICT DO NOTHING", [A.id]);
+  });
+
+  it("OAuth のトークンでは自分の行でも読めない", async () => {
+    for (const table of TABLES) {
+      const { data, error } = await ai.from(table).select("*");
+      expect(error, table).toBeNull();
+      expect(data, table).toEqual([]);
+    }
+  });
+
+  it("OAuth のトークンでは足せない・書き換えられない・消せない", async () => {
+    const ins = await ai.from("monthly_goals").insert({ user_id: A.id, month: "2026-11", expense_goal: 1 });
+    expect(ins.error?.code).toBe("42501");
+    await ai.from("closing_settings").update({ closing_day: 1 }).eq("user_id", A.id);
+    await ai.from("closing_reports").delete().eq("user_id", A.id);
+    await ai.from("monthly_goals").update({ expense_goal: 1 }).eq("user_id", A.id);
+    expect((await adminSql<{ closing_day: number }>("SELECT closing_day FROM closing_settings WHERE user_id = $1", [A.id]))[0].closing_day).toBe(25);
+    expect(await adminSql("SELECT 1 FROM closing_reports WHERE user_id = $1", [A.id])).toHaveLength(1);
+    expect(Number((await adminSql<{ expense_goal: string }>("SELECT expense_goal FROM monthly_goals WHERE user_id = $1 AND month = '2026-10'", [A.id]))[0].expense_goal)).toBe(140000);
+    expect(await adminSql("SELECT 1 FROM monthly_goals WHERE user_id = $1 AND month = '2026-11'", [A.id])).toHaveLength(0);
+  });
+
+  it("画面のログインでは自分の行を今までどおり読める", async () => {
+    for (const table of TABLES) {
+      const { data, error } = await A.client.from(table).select("user_id");
+      expect(error, table).toBeNull();
+      expect(data?.length, table).toBeGreaterThan(0);
+      expect(data?.every((r) => r.user_id === A.id), table).toBe(true);
+    }
   });
 });
 
