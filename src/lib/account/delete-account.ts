@@ -17,8 +17,9 @@
  *
  * withUserDb の中で呼ぶ。確認語（DELETE_ACCOUNT_CONFIRM_WORD）・本人（社長）の止めは route で見る。
  *
- * K9（Stripe の解約）とつなぐ口: 有料の契約ができたら、route でこの関数を呼ぶ「前」に解約を呼ぶ。
- * 解約に失敗したら消さない（お金だけ取り続ける状態を作らないため）。いまは有料が無いので何もしない。
+ * Stripe の解約（K9 とのつなぎ。mywork#1835 A5）: route がこの関数を呼ぶ「前」に lib/billing/cancel-on-delete.ts で解約する。
+ * 解約に失敗したら消さない（お金だけ取り続ける状態を作らないため）。この関数の中では Stripe に触らない
+ * （HTTP の呼び出しを DB のトランザクションの中に入れると、トランザクションが長く開いたままになるため）。
  */
 
 import type { UserDb } from "@/lib/db";

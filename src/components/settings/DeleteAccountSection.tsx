@@ -6,6 +6,7 @@
  *   ② 確認のため「退会」と入力（全削除の「削除」とは別の語にして、取り違えて押さないようにする）
  *   ③ 退会する → POST /api/v1/account/delete-account → この端末のログインも消して /login?deleted=done へ
  *
+ * 有料のプランは、退会と同時に API の側で Stripe を解約する（mywork#1835 A5）。ここではそのことを説明するだけ。
  * 本人（管理者、OWNER_USER_IDS）には説明だけを出してボタンを出さない（API でも 403 で止めている）。
  * 保存の処理は DataPanel の saveFullBackup を受け取って使う（前回のバックアップの日付の記録を1か所にするため）。
  */
@@ -85,6 +86,10 @@ export function DeleteAccountSection({
           <p className="text-xs text-gray-600">
             上の「全削除」で消えるもの<strong>に加えて</strong>、ログインのアカウント（メールアドレス）・決算日の設定・要望・レシートの読み取り回数の記録も消します。
             <strong>元に戻せません。</strong>同じメールアドレスでログインできなくなります。消す前に必ずバックアップを保存します。
+          </p>
+          <p data-testid="delete-account-plan-note" className="text-xs text-gray-600">
+            有料のプランを契約しているときは、退会と同時にその場で解約し、次からのお支払いも止まります（支払い済みの期間の残りの返金はありません）。
+            解約できなかったときは退会せず、何も消しません。
           </p>
           <ol className="space-y-3 text-sm">
             <li>
