@@ -5,7 +5,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildSignupMetadata, fetchSignupAttribution } from "@/lib/lp/signup-attribution";
-import { hasBlankTokushohoInfo } from "@/lib/tokushoho-info";
+import { ON_REQUEST_TEXT, TOKUSHOHO_INFO, hasBlankTokushohoInfo } from "@/lib/tokushoho-info";
 
 const VID = "123e4567-e89b-42d3-a456-426614174000";
 
@@ -50,5 +50,9 @@ describe("登録の広告の記録（K11）", () => {
     expect(hasBlankTokushohoInfo({ address: "x", phone: null })).toBe(true);
     // 名義・日付（legal-info の revisedOn）が null の間は、住所・電話が埋まっていても空欄あり
     expect(hasBlankTokushohoInfo({ address: "x", phone: "03" })).toBe(true);
+  });
+  it("A7 所在地・電話番号は載せず、請求があれば開示（2026-12-14 本人決定）", () => {
+    expect(TOKUSHOHO_INFO).toEqual({ address: ON_REQUEST_TEXT, phone: ON_REQUEST_TEXT });
+    expect(ON_REQUEST_TEXT).toBe("請求があれば遅滞なく開示します");
   });
 });

@@ -2,7 +2,7 @@
  * @file app/about/tokushoho/page.tsx
  * @description 特定商取引法に基づく表記（mywork#1729 K11・#1835）。ログイン前でも読める。
  * 値段・解約の文は lib/billing/price-copy.ts から読み、入口ページと食い違わないようにする。
- * 所在地・電話番号は本人が決める（TOKUSHOHO_INFO が null の間は黄色い【本人記入】）。埋まるまで noindex。
+ * 所在地・電話番号は「請求があれば遅滞なく開示します」（2026-12-14 本人決定）。公開する日（legal-info の revisedOn）が埋まるまで noindex。
  * 法務の確認はしていない（PR と mywork#1729 で本人に伝える）。
  */
 
@@ -16,7 +16,7 @@ import { TOKUSHOHO_INFO, hasBlankTokushohoInfo } from "@/lib/tokushoho-info";
 
 export const metadata: Metadata = {
   title: "特定商取引法に基づく表記 — カレンダー家計簿",
-  // 所在地・電話番号・公開する日が埋まるまで検索に出さない
+  // 公開する日（legal-info の revisedOn）など本人の空欄が埋まるまで検索に出さない
   robots: hasBlankTokushohoInfo() ? { index: false, follow: false } : undefined,
 };
 

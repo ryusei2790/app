@@ -76,16 +76,17 @@ test("LP4 スマホ 390×844: 値段の枠とボタンがスクロールなし�
   expect(await price.locator("p").first().locator("*").count()).toBe(0);
 });
 
-test("LP5 PC 1280: 料金と解約の節と、特定商取引法に基づく表記（所在地・電話番号は【本人記入】）", async ({ page }) => {
+test("LP5 PC 1280: 料金と解約の節と、特定商取引法に基づく表記（所在地・電話番号は請求があれば開示）", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
   const pricing = page.getByTestId("lp-pricing");
   for (const t of ["料金と解約", "5,400円", "frural", "解約"]) await expect(pricing).toContainText(t);
   await page.locator("footer").getByRole("link", { name: "特定商取引法に基づく表記" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("特定商取引法に基づく表記");
-  await expect(page.getByTestId("legal-fill")).toHaveCount(2);
-  await expect(page.getByTestId("tokushoho-table")).toContainText("【本人記入】所在地");
-  await expect(page.getByTestId("tokushoho-table")).toContainText("【本人記入】電話番号");
+  await expect(page.getByTestId("legal-fill")).toHaveCount(0);
+  await expect(page.getByTestId("tokushoho-table")).not.toContainText("【本人記入】所在地");
+  await expect(page.getByTestId("tokushoho-table")).not.toContainText("【本人記入】電話番号");
+  await expect(page.getByTestId("tokushoho-table")).toContainText("請求があれば遅滞なく開示します");
 });
 
 test("LP6 使い方に「始めて最初の5分」がある", async ({ page }) => {
