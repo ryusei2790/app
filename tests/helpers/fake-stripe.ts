@@ -11,6 +11,8 @@
  *   - 決済画面の URL は success_url をそのまま返す（＝すぐ「払い終わって戻った」ことにする）
  *   - 申し込みを終わらせるのは complete（テストが呼ぶ）。そこで契約を作り、checkout.session.completed の中身を返す
  *   - はじめの3か月のクーポンは「申し込みから90日」で終わることにする（本物は3回の請求）
+ *   - 契約の一覧（GET /v1/subscriptions）は customer だけで絞る。status を渡さなければ本物と同じく解約済みを除く
+ *   - 解約（DELETE /v1/subscriptions/{id}）は status を canceled にする。failCancel が true の間は 500 を返す（stripe の npm は 500 を自動で1回やり直すので、1回だけの失敗では失敗にならない。mywork#1835 A5）
  */
 
 import http from "node:http";
@@ -38,6 +40,8 @@ export interface FakeStripe {
   subs: Map<string, FakeSub>;
   /** 次の価格の変更をカードの失敗（402）にする */
   failNextPayment: boolean;
+  /** true の間、解約を Stripe の障害（500）にする（退会の「解約できなければ消さない」を確かめる） */
+  failCancel: boolean;
   complete(sessionId: string): { event: object; sub: FakeSub };
   close(): Promise<void>;
 }
@@ -67,6 +71,7 @@ export async function startFakeStripe(port = 0): Promise<FakeStripe> {
     sessions: new Map<string, FakeSession>(),
     subs: new Map<string, FakeSub>(),
     failNextPayment: false,
+    failCancel: false,
   };
 
   /** 申し込みを終わらせる（本物なら利用者がカードを入れて払ったところ） */
@@ -113,7 +118,8 @@ export async function startFakeStripe(port = 0): Promise<FakeStripe> {
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
       const url = new URL(req.url ?? "/", "http://fake");
-      const body = parseForm(raw);
+      // DELETE・GET の引数は本文ではなく URL に来ることがあるので、両方を合わせて残す
+      const body = { ...Object.fromEntries(url.searchParams), ...parseForm(raw) };
       state.requests.push({ method: req.method ?? "", path: url.pathname, body });
       const path = url.pathname;
 
@@ -127,12 +133,28 @@ export async function startFakeStripe(port = 0): Promise<FakeStripe> {
       if (req.method === "POST" && path === "/v1/billing_portal/sessions") {
         return send(res, 200, { id: next("bps"), object: "billing_portal.session", url: body.return_url, configuration: body.configuration });
       }
-      // ─── 契約の取り出し・変更 ───
+      // ─── 契約の一覧（客で絞る） ───
+      if (req.method === "GET" && path === "/v1/subscriptions") {
+        const customer = url.searchParams.get("customer");
+        const status = url.searchParams.get("status");
+        const data = [...state.subs.values()].filter(
+          (x) => (!customer || x.customer === customer) && (status === "all" ? true : status ? x.status === status : x.status !== "canceled")
+        );
+        return send(res, 200, { object: "list", data, has_more: false, url: "/v1/subscriptions" });
+      }
+      // ─── 契約の取り出し・変更・解約 ───
       const m = /^\/v1\/subscriptions\/([^/]+)$/.exec(path);
       if (m) {
         const sub = state.subs.get(m[1]);
-        if (!sub) return send(res, 404, { error: { type: "invalid_request_error", message: "No such subscription" } });
+        if (!sub) return send(res, 404, { error: { type: "invalid_request_error", code: "resource_missing", message: "No such subscription" } });
         if (req.method === "GET") return send(res, 200, sub);
+        if (req.method === "DELETE") {
+          if (state.failCancel) {
+            return send(res, 500, { error: { type: "api_error", message: "fake: Stripe is down" } });
+          }
+          sub.status = "canceled";
+          return send(res, 200, sub);
+        }
         if (req.method === "POST") {
           const newPrice = body["items[0][price]"];
           if (newPrice && state.failNextPayment) {
