@@ -7,6 +7,7 @@
 
 import Link from "next/link";
 import { LpViewBeacon } from "./LpViewBeacon";
+import { PriceHeadline, PricingSection } from "./PriceBlock";
 import { WaitlistForm } from "./WaitlistForm";
 
 // 中の標準3つ（手入力・レシート・決算）の順に並べる（mywork#1680 ⑨ KUP12・KU14。文面は本人の OK 後）
@@ -74,6 +75,7 @@ export function LandingPage() {
             1か月の支出が、<br />カレンダーでひと目で分かる家計簿
           </h1>
           <p className="text-sm text-gray-600">手入力・レシートの写真・クレカ明細（CSV）で記録して、月末は決算で振り返ります。</p>
+          <PriceHeadline />
           <a href="#waitlist" className="inline-block w-full rounded-lg bg-blue-600 py-3 text-base font-bold text-white">
             公開のお知らせを受け取る
           </a>
@@ -93,15 +95,19 @@ export function LandingPage() {
           ))}
         </section>
 
+        <PricingSection />
+
         <section className="space-y-3">
           <h2 className="text-center text-lg font-bold text-gray-900">いまは準備中です</h2>
           <p className="text-center text-sm text-gray-600">公開したらメールで1回だけお知らせします。</p>
           <WaitlistForm id="waitlist" />
         </section>
 
-        <footer className="flex justify-center gap-4 pb-4 text-xs text-gray-500">
+        <footer className="flex flex-wrap justify-center gap-x-4 gap-y-1 pb-4 text-xs text-gray-500">
           <Link href="/about/terms" className="hover:underline">利用規約</Link>
           <Link href="/about/privacy" className="hover:underline">プライバシー</Link>
+          <Link href="/about/tokushoho" className="hover:underline">特定商取引法に基づく表記</Link>
+          <Link href="/about/help#first5" className="hover:underline">使い方</Link>
           <Link href="/login" className="hover:underline">ログイン</Link>
         </footer>
       </main>

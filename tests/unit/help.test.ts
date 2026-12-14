@@ -38,3 +38,11 @@ describe("使い方", () => {
     expect(CATALOG.find((f) => f.href === HELP_PATH)).toBeTruthy();
   });
 });
+
+describe("使い方: 始めて最初の5分（K11）", () => {
+  it("H4 いちばん上の節が first5 で、今の節の番号は変わっていない", () => {
+    expect(HELP_SECTIONS[0].id).toBe("first5");
+    expect(HELP_SECTIONS[0].title).toBe("始めて最初の5分");
+    expect(HELP_SECTIONS.find((s) => s.id === "setup")?.title).toBe("1. 最初の設定");
+  });
+});

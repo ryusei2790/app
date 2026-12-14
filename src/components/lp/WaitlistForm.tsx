@@ -29,9 +29,9 @@ export function WaitlistForm({ id }: { id?: string }) {
         return;
       }
       const j = await res.json().catch(() => null);
-      setErr(j?.error?.message ?? "送れませんでした。時間をおいてもう一度お試しください");
+      setErr(j?.error?.message ?? "送れませんでした。時間をおいてもう一度やり直してください");
     } catch {
-      setErr("送れませんでした。通信を確かめてもう一度お試しください");
+      setErr("送れませんでした。通信を確かめてもう一度やり直してください");
     }
     setState("idle");
   }
@@ -73,7 +73,7 @@ export function WaitlistForm({ id }: { id?: string }) {
         disabled={!agree || state === "sending"}
         className="w-full rounded-lg bg-blue-600 py-3 text-base font-bold text-white disabled:bg-gray-300"
       >
-        {state === "sending" ? "送っています…" : "公開のお知らせを受け取る（無料）"}
+        {state === "sending" ? "送っています…" : "公開のお知らせを受け取る"}
       </button>
       <p className="text-xs text-gray-500">送るのはお知らせだけです。いつでも削除を頼めます。</p>
     </form>
