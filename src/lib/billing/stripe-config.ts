@@ -5,7 +5,7 @@
  *
  * 料金の形（本人の決定 12/13 #1835・K10 ②）:
  *   - 最初の3か月は月300円 → 何もしなければ4か月目から月500円（60枚プラン）に自動で移る。カードは申し込みのとき
- *   - 月1,200円（150枚プラン）も選べる。途中で上げられる。解約はいつでも
+ *   - 月1,200円（150枚プラン）も選べる。途中で上げられる。解約は「お支払いの管理」から
  *
  * Stripe での表し方（K9 で公式を読んで選んだ。理由は docs/log.md 2026-12-13 K9）:
  *   - 商品と価格は「60枚プラン 月500円」「150枚プラン 月1,200円」の2つだけ（税込）
@@ -24,6 +24,7 @@
 
 import type Stripe from "stripe";
 import { PLANS, type ContractStatus, type PlanId } from "./plans";
+import { PRICE_SUBLINE, checkoutAfterSubmitMessage, checkoutSubmitMessage } from "./confirm-copy";
 
 /** 家計簿の申し込みに付ける印。同じ Stripe の口座（frural）の CompanyBrain の契約と見分ける */
 export const KAKEBO_APP = "kakebo";
@@ -146,14 +147,11 @@ export function periodEndOf(sub: SubscriptionLike): Date | null {
 /** 申し込みで選べるもの。intro は「はじめの3か月 → 何もしなければ 60枚プラン」 */
 export type CheckoutChoice = PlanId;
 
-/** 画面と申し込み画面（Stripe）の両方に出す、料金と自動で移ることの説明（本人の決定 K10 ②「申し込み画面に明記」） */
+/** プランのカードの短い説明（言葉は confirm-copy.ts とそろえる）。申し込み前の確認の全文は confirmRows */
 export function checkoutNotice(choice: CheckoutChoice): string {
-  const after = "毎月自動で更新されます。解約は家計簿の「設定 → プラン → お支払いの管理」からいつでもでき、支払い済みの期間の終わりまで使えます（日割り・返金はありません）。";
-  if (choice === "intro") {
-    return `最初の3か月は月${PLANS.intro.priceYen}円（税込・レシート月${PLANS.intro.receiptMonth}枚）。4か月目からは、何もしなければ自動で月${PLANS.standard.priceYen}円（税込・レシート月${PLANS.standard.receiptMonth}枚）の${PLANS.standard.label}に移ります。${after}`;
-  }
+  if (choice === "intro") return PRICE_SUBLINE;
   const p = PLANS[choice];
-  return `月${p.priceYen.toLocaleString("ja-JP")}円（税込・レシート月${p.receiptMonth}枚）。${after}`;
+  return `月${p.priceYen.toLocaleString("ja-JP")}円（税込）。レシートの写真の読み取りは月${p.receiptMonth}枚まで。解約するまで毎月自動で更新されます。`;
 }
 
 /**
@@ -167,8 +165,10 @@ export function checkoutParams(args: {
   customerId: string | null;
   origin: string;
   cfg: StripeConfig;
+  /** 移る日の計算の起点（既定は今。テスト用） */
+  now?: Date;
 }): Stripe.Checkout.SessionCreateParams {
-  const { choice, userId, email, customerId, origin, cfg } = args;
+  const { choice, userId, email, customerId, origin, cfg, now = new Date() } = args;
   const price = choice === "large" ? cfg.largePriceId : cfg.standardPriceId;
   const metadata = { app: KAKEBO_APP, user_id: userId };
   return {
@@ -180,7 +180,10 @@ export function checkoutParams(args: {
     locale: "ja",
     metadata,
     subscription_data: { metadata },
-    custom_text: { submit: { message: checkoutNotice(choice) } },
+    custom_text: {
+      submit: { message: checkoutSubmitMessage(choice, now) },
+      after_submit: { message: checkoutAfterSubmitMessage(choice) },
+    },
     success_url: `${origin}/settings?billing=success#plan`,
     cancel_url: `${origin}/settings?billing=canceled#plan`,
   };
