@@ -4,7 +4,9 @@
  *   設定の「プラン」の確認の段（PlanPanel）と、Stripe Checkout の custom_text（stripe-config.ts）の両方が同じ文を使う。
  *   DB・環境変数・ネットワークに触らない純粋な関数と定数だけ。数字は PLANS から作り、手で書かない。全部税込。
  *
- *   注意: app#70 の price-copy.ts と同じ文を、ファイルが衝突しないよう先にここへ置いている（#70 は判断待ちなので「案」）。
+ *   注意: app#70 の price-copy.ts と同じ文を、ファイルが衝突しないよう先にここへ置いている。
+ *   文面は 2026-12-14 に本人が確定（判断ページ 2026-12-13_1835-kakebo-lp-price ①「この文で OK」）。勝手に言い換えない。
+ *   CONTRACT_TERM_TEXT だけは #70 の文の1文目まで（自動で移ることは確認の段の「4か月目から」の行で出すため、二重にしない）。
  *   #70 のマージ後に、ここから price-copy.ts を読むよう寄せる（後の作業）。
  */
 
@@ -43,7 +45,7 @@ export function formatJa(d: JaDate): string {
 
 const yen = (n: number) => `${n.toLocaleString("ja-JP")}円`;
 
-// ─── #70 と同じ文（1字も変えない） ───────────────────────────────
+// ─── #70 と同じ文（1字も変えない。CONTRACT_TERM_TEXT は1文目まで） ───────────────────────────────
 const I = PLANS.intro;
 const S = PLANS.standard;
 
