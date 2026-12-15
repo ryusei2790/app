@@ -82,7 +82,7 @@ export function AiConnectionPanel() {
     <div className="space-y-5">
       <section className="space-y-2">
         <p className="text-sm text-gray-700">
-          お使いの AI（Claude・ChatGPT など）にこの URL を1つ登録すると、AI との会話の中で「昼ごはん 850円つけて」「今月いくら使った？」ができます。
+          お使いの AI（Claude・ChatGPT など）にこの URL を1つ登録すると、AI との会話の中で「今月いくら使った？」「先月の食費は？」と聞けます（読むだけ。150枚プランで使えます）。
         </p>
         <div className="flex gap-2">
           <input
@@ -117,7 +117,7 @@ export function AiConnectionPanel() {
           </ol>
         </div>
         <p className="text-xs text-gray-500">
-          AI ができるのは、読むこと・支出の記録・AI が直前に記録した1件の取り消しだけです。編集・削除はこの画面で行います。AI に聞いた内容に応じて、データがその AI のサービスへ送られます。
+          AI ができるのは、読むことだけです。記録・編集・削除は家計簿の画面で行います。AI に聞いた内容に応じて、データがその AI のサービスへ送られます。
         </p>
       </section>
 

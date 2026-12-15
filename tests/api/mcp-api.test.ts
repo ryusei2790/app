@@ -4,18 +4,18 @@
  * 偽物を使わない: ローカル Supabase の OAuth サーバーが発行した本物のトークンで、
  * 公式 MCP SDK のクライアントから route handler を（HTTP サーバー無しで）呼ぶ。DB も本物（RLS 有効）。
  *
- * 確かめること:
+ * 確かめること（12/15 の本人の決定 ⑤A「読むだけ」・⑥B「上のプランだけ」で、道具は読む5つだけ。mywork#1863）:
  *   M1 トークン無し → 401 と案内（WWW-Authenticate の resource_metadata）
  *   M2 画面のログインのトークン（client_id 無し）・でたらめ → 401
- *   M3 道具は7つ。書く道具は2つだけ（編集・削除は無い）
- *   M4 支出の追加 → DB に source='api' で1件、集計・一覧に出る
- *   M5 取り消しは AI が足した直前の1件だけ（画面で入れた取引・他人の取引・古いものは消せない）
+ *   M3 道具は5つ・全部 readOnlyHint・全部に outputSchema
+ *   M4 読む道具は画面と同じ数字を返す（集計・一覧）。全部の道具を呼んで outputSchema の検証も通る
+ *   M5 書く道具（add_expense・undo_last_added）は無い。呼んでも何も書かれない
  *   M6 他人のデータは見えない（B のトークンで A の取引は出ない）
- *   M7 カテゴリが1つに決まらなければ書かずに候補を返す
  *   M8 1分60回の上限
  *   M9 接続を解除したトークンはすぐ 401
- *   M10 呼び出し記録（mcp_calls）は道具名・成否だけで、金額やメモは残さない
+ *   M10 呼び出し記録（mcp_calls）は道具名・成否だけで、金額やメモは残さない。書き込みの印は付かない
  *   M11〜M13 Origin の確認（不正な Origin は 403、claude.ai は通る、OPTIONS も確認）
+ *   M14 上のプラン（150枚プラン）でも本人でもない人は、道具が isError で「150枚プラン」と返す（記録もしない）
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -70,12 +70,31 @@ let clientIdA: string;
 let a: Client;
 let b: Client;
 let aManualTx: string;
+let aFoodTx: string;
+const planUsers: string[] = [];
+
+/** 150枚プランの契約を入れる（⑥B: MCP は上のプランだけ。K9 の Webhook の代わり） */
+async function giveLargePlan(u: TestUser) {
+  planUsers.push(u.id);
+  await adminSql(
+    "INSERT INTO plan_contracts (user_id, plan, status) VALUES ($1, 'large', 'active') ON CONFLICT (user_id) DO UPDATE SET plan = 'large', status = 'active'",
+    [u.id]
+  );
+}
 
 beforeAll(async () => {
   A = await createTestUser("mcp-a");
   B = await createTestUser("mcp-b");
+  await giveLargePlan(A);
+  await giveLargePlan(B);
   const accA = await seedAccount(A.id, "Aの財布");
   aManualTx = await seedTransaction(A.id, accA, { amount: 3333, date: todayJst() });
+  const food = await adminSql<{ id: string }>("SELECT id FROM categories WHERE user_id IS NULL AND type = 'expense' AND name = '外食' LIMIT 1");
+  aFoodTx = await seedTransaction(A.id, accA, { amount: 850, date: todayJst(), categoryId: food[0].id });
+  await adminSql("UPDATE transactions SET note = '昼ごはん' WHERE id = $1", [aFoodTx]);
+  await adminSql("INSERT INTO fixed_costs (user_id, account_id, name, amount, billing_day) VALUES ($1, $2, 'Aの家賃', 80000, 27)", [A.id, accA]);
+  const accB = await seedAccount(B.id, "Bの財布");
+  await seedTransaction(B.id, accB, { amount: 500, date: todayJst() });
   const tA = await obtainOAuthToken(apiUrl(), A.client, "Claude（テスト）");
   const tB = await obtainOAuthToken(apiUrl(), B.client, "ChatGPT（テスト）");
   tokenA = tA.access_token;
@@ -88,6 +107,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await a?.close();
   await b?.close();
+  await adminSql("DELETE FROM plan_contracts WHERE user_id = ANY($1::uuid[])", [planUsers]);
   await closeAdminSql();
   await prisma.$disconnect();
 });
@@ -119,135 +139,102 @@ describe("M1・M2 認証", () => {
   });
 });
 
+const READ_TOOLS = ["category_summary", "list_categories", "list_fixed_costs", "list_recent", "monthly_summary"];
+
 describe("M3 道具の一覧", () => {
-  it("7つで、書く道具は add_expense と undo_last_added だけ", async () => {
+  it("5つで、全部読むだけ（readOnlyHint）・全部に outputSchema", async () => {
     const { tools } = await a.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(
-      ["add_expense", "category_summary", "list_categories", "list_fixed_costs", "list_recent", "monthly_summary", "undo_last_added"].sort()
-    );
-    const writes = tools.filter((t) => t.annotations?.readOnlyHint !== true).map((t) => t.name).sort();
-    expect(writes).toEqual(["add_expense", "undo_last_added"]);
+    expect(tools.map((t) => t.name).sort()).toEqual(READ_TOOLS);
+    expect(tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
+    expect(tools.every((t) => t.outputSchema && t.outputSchema.type === "object")).toBe(true);
   });
 });
 
-describe("M4〜M7 支出の追加・取り消し・分離", () => {
-  it("M4 追加すると source='api' の1件になり、集計と一覧に出る", async () => {
-    const r = await call(a, "add_expense", { amount: 850, category: "外食", note: "昼ごはん" });
-    expect(r.isError).toBeFalsy();
-    const id = r.structuredContent.id as string;
-    const rows = await adminSql<{ user_id: string; source: string; amount: string; note: string; type: string }>(
-      "SELECT user_id, source, amount, note, type FROM transactions WHERE id = $1",
-      [id]
-    );
-    expect(rows[0]).toMatchObject({ user_id: A.id, source: "api", note: "昼ごはん", type: "expense" });
-    expect(Number(rows[0].amount)).toBe(850);
-
+describe("M4〜M6 読む・書く道具は無い・分離", () => {
+  it("M4 集計は画面と同じ数字（3333 円＋850 円）。カテゴリ別・一覧にも出る", async () => {
     const sum = await call(a, "monthly_summary", {});
-    // 画面で入れた 3333 円＋AI の 850 円（同じ定義で数える）
+    expect(sum.isError).toBeFalsy();
     expect(sum.structuredContent.expense.total).toBe(3333 + 850);
     expect(sum.structuredContent.by_category.find((c: { name: string }) => c.name === "外食").amount).toBe(850);
 
     const recent = await call(a, "list_recent", { limit: 5 });
-    expect(recent.structuredContent.items.map((t: { id: string }) => t.id)).toContain(id);
+    expect(recent.structuredContent.items.map((t: { id: string }) => t.id)).toContain(aFoodTx);
+    expect(recent.structuredContent.items.map((t: { id: string }) => t.id)).toContain(aManualTx);
   });
 
-  it("M5 取り消しは AI が足した直前の1件だけ。画面で入れた取引は残る", async () => {
-    const first = await call(a, "add_expense", { amount: 100, category: "日用品" });
-    const second = await call(a, "add_expense", { amount: 200, category: "日用品" });
-    // 直前ではない id を指定 → 消さない
-    const wrong = await call(a, "undo_last_added", { id: first.structuredContent.id });
-    expect(wrong.isError).toBe(true);
-    // 直前の1件
-    const ok = await call(a, "undo_last_added", { id: second.structuredContent.id });
-    expect(ok.isError).toBeFalsy();
-    const rows = await adminSql<{ id: string; deleted_at: Date | null }>(
-      "SELECT id, deleted_at FROM transactions WHERE id = ANY($1::uuid[])",
-      [[first.structuredContent.id, second.structuredContent.id, aManualTx]]
-    );
-    const byId = Object.fromEntries(rows.map((r) => [r.id, r.deleted_at]));
-    expect(byId[second.structuredContent.id]).not.toBeNull();
-    expect(byId[first.structuredContent.id]).toBeNull();
-    expect(byId[aManualTx]).toBeNull();
+  it("M4 全部の道具を呼んで、outputSchema の検証を通る（形のずれは実行時エラーになる）", async () => {
+    const cases: [string, Record<string, unknown>][] = [
+      ["monthly_summary", {}],
+      ["category_summary", {}],
+      ["list_fixed_costs", {}],
+      ["list_categories", {}],
+      ["list_recent", { limit: 10 }],
+    ];
+    for (const [name, args] of cases) {
+      const r = await call(a, name, args);
+      expect(r.isError, `${name}: ${text(r)}`).toBeFalsy();
+      expect(r.structuredContent, name).toBeTruthy();
+    }
+    const fixed = await call(a, "list_fixed_costs", {});
+    expect(fixed.structuredContent.items.map((i: { name: string }) => i.name)).toContain("Aの家賃");
+    const cats = await call(a, "category_summary", {});
+    expect(cats.structuredContent.categories.map((c: { name: string }) => c.name)).toContain("外食");
   });
 
-  it("M5 24時間より前に AI が足したものは取り消せない", async () => {
-    const r = await call(b, "add_expense", { amount: 500 });
-    await adminSql("UPDATE transactions SET created_at = now() - interval '25 hours' WHERE id = $1", [r.structuredContent.id]);
-    const u = await call(b, "undo_last_added", {});
-    expect(u.isError).toBe(true);
-    const rows = await adminSql<{ deleted_at: Date | null }>("SELECT deleted_at FROM transactions WHERE id = $1", [r.structuredContent.id]);
-    expect(rows[0].deleted_at).toBeNull();
-  });
-
-  it("M6 B のトークンでは A の取引は見えず、A の記録も取り消せない", async () => {
-    const r = await call(a, "add_expense", { amount: 777, note: "Aだけの記録" });
-    const recent = await call(b, "list_recent", { limit: 200 });
-    expect(JSON.stringify(recent.structuredContent)).not.toContain("Aだけの記録");
-    expect(r.isError).toBeFalsy();
-  });
-
-  it("M6 B の集計は B の分だけ（A の金額が混ざらない）", async () => {
-    const sum = await call(b, "monthly_summary", {});
-    // B の分は M5 の 500 円の1件だけ（作成日を古くしただけで、取引日は今日）
-    expect(sum.structuredContent.expense.total).toBe(500);
-    const u = await call(b, "undo_last_added", {});
-    expect(u.isError).toBe(true); // B に取り消せるものは無い（A の直前の1件は B からは見えない）
-  });
-
-  it("M7 カテゴリが1つに決まらなければ書かずに候補を返す", async () => {
+  it("M5 書く道具（add_expense・undo_last_added）は無い。呼んでも何も書かれない", async () => {
     const before = await adminSql<{ n: string }>("SELECT count(*) AS n FROM transactions WHERE user_id = $1", [A.id]);
-    const r = await call(a, "add_expense", { amount: 300, category: "食" });
-    expect(r.isError).toBe(true);
-    expect(text(r)).toContain("食費");
-    expect(text(r)).toContain("外食");
+    for (const name of ["add_expense", "undo_last_added"]) {
+      // 道具が無いので、SDK は例外か isError のどちらかで返す
+      const r = await call(a, name, { amount: 100 }).catch((e: unknown) => ({ isError: true, content: [{ type: "text", text: String(e) }] }));
+      expect(r.isError, name).toBe(true);
+    }
     const after = await adminSql<{ n: string }>("SELECT count(*) AS n FROM transactions WHERE user_id = $1", [A.id]);
     expect(after[0].n).toBe(before[0].n);
   });
 
-  it("M7 入力の検証（0円・小数・存在しない日付）は書かない", async () => {
-    for (const args of [{ amount: 0 }, { amount: 1.5 }, { amount: 100, date: "2026-02-30" }]) {
-      const r = await call(a, "add_expense", args);
-      expect(r.isError).toBe(true);
-    }
+  it("M6 B のトークンでは A の取引は見えない", async () => {
+    const recent = await call(b, "list_recent", { limit: 200 });
+    expect(JSON.stringify(recent.structuredContent)).not.toContain("昼ごはん");
+    expect(JSON.stringify(recent.structuredContent)).not.toContain("3333");
   });
 
-  it("口座が1つも無い人は「現金」を作ってそこに入れる", async () => {
-    const r = await call(b, "add_expense", { amount: 120 });
-    expect(r.isError).toBeFalsy();
-    expect(r.structuredContent.account).toBe("現金");
-    // M5 で B が初めて記録したときに作った1つだけ（呼ぶたびに増えない）
-    const accs = await adminSql<{ name: string }>("SELECT name FROM accounts WHERE user_id = $1", [B.id]);
-    expect(accs.map((x) => x.name)).toEqual(["現金"]);
+  it("M6 B の集計は B の分だけ（A の金額が混ざらない）", async () => {
+    const sum = await call(b, "monthly_summary", {});
+    expect(sum.structuredContent.expense.total).toBe(500);
   });
 });
 
 describe("M8〜M10 上限・解除・記録", () => {
-  it("M10 記録は道具名・成否だけ（金額やメモの列は無い）で、A の client_id で残る", async () => {
+  it("M10 記録は道具名・成否だけ（金額やメモの列は無い）で、A の client_id で残る。書き込みの印は付かない", async () => {
     const rows = await adminSql<Record<string, unknown>>("SELECT * FROM mcp_calls WHERE user_id = $1 ORDER BY created_at", [A.id]);
     expect(rows.length).toBeGreaterThan(0);
     expect(Object.keys(rows[0]).sort()).toEqual(["client_id", "created_at", "id", "is_write", "ok", "tool", "user_id"]);
     expect(rows.every((r) => r.client_id === clientIdA)).toBe(true);
-    expect(rows.some((r) => r.tool === "add_expense" && r.is_write === true)).toBe(true);
+    expect(rows.every((r) => r.is_write === false)).toBe(true);
+    expect(rows.some((r) => r.tool === "monthly_summary")).toBe(true);
   });
 
   it("M8 1分に60回を超えると実行しない", async () => {
     const C = await createTestUser("mcp-c");
+    await giveLargePlan(C);
     const t = await obtainOAuthToken(apiUrl(), C.client);
     await adminSql(
       "INSERT INTO mcp_calls (user_id, client_id, tool) SELECT $1, $2, 'list_categories' FROM generate_series(1, 60)",
       [C.id, t.clientId]
     );
     const c = await connect(t.access_token);
-    const r = await call(c, "add_expense", { amount: 100 });
+    const r = await call(c, "list_categories", {});
     expect(r.isError).toBe(true);
     expect(text(r)).toContain("1分に60回");
-    const rows = await adminSql<{ n: string }>("SELECT count(*) AS n FROM transactions WHERE user_id = $1", [C.id]);
-    expect(Number(rows[0].n)).toBe(0);
+    // 断った呼び出しは記録に積まない（60行のまま）
+    const rows = await adminSql<{ n: string }>("SELECT count(*) AS n FROM mcp_calls WHERE user_id = $1", [C.id]);
+    expect(Number(rows[0].n)).toBe(60);
     await c.close();
   });
 
   it("M9 本人が接続を解除したら、そのトークンはすぐ 401", async () => {
     const D = await createTestUser("mcp-d");
+    await giveLargePlan(D);
     const t = await obtainOAuthToken(apiUrl(), D.client);
     const d = await connect(t.access_token);
     expect((await call(d, "list_categories")).isError).toBeFalsy();
@@ -297,5 +284,38 @@ describe("M11〜M13 Origin の確認", () => {
     expect(bad.status).toBe(403);
     const ok = await mcpRoute.OPTIONS(new Request(MCP_URL, { method: "OPTIONS", headers: { origin: "https://claude.ai" } }));
     expect(ok.status).toBe(204);
+  });
+});
+
+describe("M14 上のプランだけ", () => {
+  it("M14 契約なし・60枚プランの人は、道具が isError で「150枚プラン」と返す。記録もしない", async () => {
+    for (const plan of [null, "standard"]) {
+      const U = await createTestUser("mcp-noplan");
+      if (plan) {
+        planUsers.push(U.id);
+        await adminSql("INSERT INTO plan_contracts (user_id, plan, status) VALUES ($1, $2, 'active')", [U.id, plan]);
+      }
+      const t = await obtainOAuthToken(apiUrl(), U.client);
+      const c = await connect(t.access_token);
+      const r = await call(c, "list_categories", {});
+      expect(r.isError, String(plan)).toBe(true);
+      expect(text(r)).toContain("150枚プラン");
+      const rows = await adminSql<{ n: string }>("SELECT count(*) AS n FROM mcp_calls WHERE user_id = $1", [U.id]);
+      expect(Number(rows[0].n)).toBe(0);
+      await c.close();
+    }
+  });
+
+  it("M14 本人（OWNER_USER_IDS）は契約が無くても使える", async () => {
+    const O = await createTestUser("mcp-owner");
+    process.env.OWNER_USER_IDS = O.id;
+    try {
+      const t = await obtainOAuthToken(apiUrl(), O.client);
+      const c = await connect(t.access_token);
+      expect((await call(c, "list_categories", {})).isError).toBeFalsy();
+      await c.close();
+    } finally {
+      delete process.env.OWNER_USER_IDS;
+    }
   });
 });
