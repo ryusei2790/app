@@ -15,6 +15,7 @@
  *   M8 1分60回の上限
  *   M9 接続を解除したトークンはすぐ 401
  *   M10 呼び出し記録（mcp_calls）は道具名・成否だけで、金額やメモは残さない
+ *   M11〜M13 Origin の確認（不正な Origin は 403、claude.ai は通る、OPTIONS も確認）
  */
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -41,7 +42,7 @@ async function routeFetch(input: string | URL | Request, init?: RequestInit): Pr
     case "DELETE":
       return mcpRoute.DELETE(req);
     default:
-      return mcpRoute.OPTIONS();
+      return mcpRoute.OPTIONS(req);
   }
 }
 
@@ -261,5 +262,40 @@ describe("M8〜M10 上限・解除・記録", () => {
     );
     expect(res.status).toBe(401);
     await d.close();
+  });
+});
+
+describe("M11〜M13 Origin の確認", () => {
+  const initBody = JSON.stringify({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "initialize",
+    params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "vitest", version: "1.0.0" } },
+  });
+  const post = (origin: string) =>
+    mcpRoute.POST(
+      new Request(MCP_URL, {
+        method: "POST",
+        headers: { authorization: `Bearer ${tokenA}`, origin, "content-type": "application/json", accept: "application/json, text/event-stream" },
+        body: initBody,
+      })
+    );
+
+  it("M11 正しいトークンでも、許可していない Origin は 403 forbidden_origin", async () => {
+    const res = await post("https://evil.example");
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("forbidden_origin");
+  });
+
+  it("M12 Origin が https://claude.ai なら今までどおり通る", async () => {
+    const res = await post("https://claude.ai");
+    expect(res.status).toBe(200);
+  });
+
+  it("M13 OPTIONS も不正な Origin は 403、許可された Origin は 204", async () => {
+    const bad = await mcpRoute.OPTIONS(new Request(MCP_URL, { method: "OPTIONS", headers: { origin: "https://evil.example" } }));
+    expect(bad.status).toBe(403);
+    const ok = await mcpRoute.OPTIONS(new Request(MCP_URL, { method: "OPTIONS", headers: { origin: "https://claude.ai" } }));
+    expect(ok.status).toBe(204);
   });
 });

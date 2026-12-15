@@ -3,6 +3,7 @@
  * @description 利用者の AI エージェント（Claude・ChatGPT など）がつなぐ窓口（リモート MCP、mywork#882）。
  *
  * 流れ:
+ *   0. Origin 見出しを確かめる（lib/mcp/origin.ts。MCP 仕様の MUST。不正なら 403）
  *   1. Authorization: Bearer <OAuth のアクセストークン> を確かめる（lib/mcp/token.ts）。
  *      無い・駄目なら 401 ＋ WWW-Authenticate（どこでログインすればよいかの案内の URL）。
  *      AI はそれを読んで Supabase の OAuth（ログイン → 同意画面 /oauth/consent）に利用者を案内する
@@ -12,6 +13,7 @@
 
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { CORS_HEADERS, requestOrigin, wwwAuthenticate } from "@/lib/mcp/metadata";
+import { isAllowedMcpOrigin } from "@/lib/mcp/origin";
 import { readBearer, verifyAccessToken } from "@/lib/mcp/token";
 import { createKakeboMcpServer } from "@/lib/mcp/server";
 
@@ -35,8 +37,22 @@ function unauthorized(origin: string, invalidToken: boolean): Response {
   );
 }
 
+/** 許可していない Origin への 403。Origin の値はログにも応答にも出さない */
+function forbiddenOrigin(): Response {
+  console.warn("[mcp] Origin を断った");
+  return withCors(
+    new Response(JSON.stringify({ error: "forbidden_origin", error_description: "この Origin からは接続できません" }), {
+      status: 403,
+      headers: { "content-type": "application/json" },
+    })
+  );
+}
+
 async function handle(request: Request): Promise<Response> {
   const origin = requestOrigin(request);
+
+  // 0. Origin の確認（トークンを見る前。DNS リバインディング対策）
+  if (!isAllowedMcpOrigin(request.headers.get("origin"), origin)) return forbiddenOrigin();
 
   // 1. 認証（トークンが無ければ Supabase に問い合わせもしない）
   const token = readBearer(request.headers.get("authorization"));
@@ -76,6 +92,7 @@ export const GET = handle;
 export const DELETE = handle;
 
 /** ブラウザ上のクライアントの事前確認（CORS） */
-export function OPTIONS() {
+export function OPTIONS(request: Request) {
+  if (!isAllowedMcpOrigin(request.headers.get("origin"), requestOrigin(request))) return forbiddenOrigin();
   return new Response(null, { status: 204, headers: CORS_HEADERS });
 }
