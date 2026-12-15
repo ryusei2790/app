@@ -4,13 +4,16 @@
  * DB には withUserDb（RLS が効く）経由でだけ触る。user_id は必ずログイン中のユーザー。
  */
 
+import type { NextRequest } from "next/server";
 import { withUserDb } from "@/lib/db";
 import { ok, created, error, requireAuth, readJsonBody, serializeAccount } from "@/lib/api-helpers";
+import { requireAuthOrApiKey } from "@/lib/api-key/auth";
 
-/** GET /api/v1/accounts — 口座一覧 */
-export async function GET() {
-  const { user, response } = await requireAuth();
+/** GET /api/v1/accounts — 口座一覧（外向き: API キーでも呼べる） */
+export async function GET(request: NextRequest) {
+  const { caller, response } = await requireAuthOrApiKey(request, "listAccounts");
   if (response) return response;
+  const user = caller.user;
 
   const accounts = await withUserDb(user.id, (db) =>
     db.account.findMany({ where: { userId: user.id }, orderBy: { createdAt: "asc" } })
