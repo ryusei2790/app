@@ -2,7 +2,7 @@
  * @file tests/unit/billing-plans.test.ts
  * @description プランと「いま何を使えるか」の判定（mywork#1729 K8、lib/billing/plans.ts）。
  * 本人の決定（12/13）: はじめの3か月 月10枚／月500円 月60枚／月1,200円 月150枚／本人 上限なし、全部高い AI。
- * 正規に進まなかった人は画像入力・決算・案内チャットを止め、手入力・CSV・AI 接続は残す。
+ * 正規に進まなかった人は画像入力・決算・案内チャットを止め、手入力・CSV は残す。AI 接続・API は 150枚プランと本人だけ（12/15 ⑥B）。
  */
 
 import { describe, expect, it } from "vitest";

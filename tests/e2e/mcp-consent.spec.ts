@@ -2,7 +2,7 @@
  * @file tests/e2e/mcp-consent.spec.ts
  * @description AI 接続（mywork#882）の画面の流れ（スマホ幅 375px、ローカルの Supabase だけ・データは作り物）。
  *   MC1 AI が認可を始める → 未ログインならログイン画面 → ログイン後に同意画面へ戻る → 接続先と「できること」が出る
- *       →「許可する」→ AI の戻り先にコードが渡る → トークンで /api/mcp の add_expense が動き、source='api' で入る
+ *       →「許可する」→ AI の戻り先にコードが渡る → トークンで /api/mcp の読む道具が動く（12/15 から読むだけ・150枚プランだけ。mywork#1863）
  *   MC2「許可しない」→ AI の戻り先に access_denied
  *   MC3 設定 →「AI との接続」に許可した AI が出る →「解除」→ そのトークンは 401
  *
@@ -14,7 +14,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { createUser, localSupabase } from "./helpers";
+import { createAccount, createUser, grantPlan, localSupabase, todayJst } from "./helpers";
 import { exchangeCode, pkce, registerClient, startAuthorization, TEST_REDIRECT_URI, type OAuthClient, type Pkce } from "../helpers/oauth";
 
 const SITE = "http://127.0.0.1:3000";
@@ -44,9 +44,10 @@ async function mcpClient(token: string) {
   return client;
 }
 
-test("MC1 ログイン → 同意画面 → 許可 → AI から支出を記録できる", async ({ page }) => {
+test("MC1 ログイン → 同意画面 → 許可 → AI から家計簿を読める（書く道具は無い）", async ({ page }) => {
   const sb = localSupabase();
   const user = await createUser("mc1");
+  await grantPlan(user.id, "large");
   const client = await registerClient(sb.apiUrl, "E2E の AI");
   const p = pkce();
   const captured = await wire(page);
@@ -61,7 +62,7 @@ test("MC1 ログイン → 同意画面 → 許可 → AI から支出を記録�
   // 2. 同意画面: 名前・接続先・できること・データが送られることの注意
   await expect(page.getByRole("heading", { name: "「E2E の AI」に家計簿の利用を許可しますか？" })).toBeVisible();
   await expect(page.getByText("127.0.0.1:9", { exact: true })).toBeVisible();
-  await expect(page.getByText("支出を1件ずつ記録する")).toBeVisible();
+  await expect(page.getByText(/読むだけです/)).toBeVisible();
   await expect(page.getByText(/接続先の AI のサービスへ送られます/)).toBeVisible();
   await page.screenshot({ path: "docs/screenshots/882/consent-375.png", fullPage: true });
 
@@ -73,22 +74,23 @@ test("MC1 ログイン → 同意画面 → 許可 → AI から支出を記録�
   const code = back.searchParams.get("code");
   expect(code).toBeTruthy();
 
-  // 4. トークンで MCP の道具を使う（作り物の金額）
+  // 4. トークンで MCP の道具を使う（作り物の金額。画面で入れた取引が読める。書く道具は無い）
+  const accountId = await createAccount(page);
+  const added = await page.request.post("/api/v1/transactions", {
+    data: { account_id: accountId, amount: 850, type: "expense", transaction_date: todayJst(), note: "E2E の昼ごはん" },
+  });
+  expect(added.status()).toBe(201);
   const tokens = await exchangeCode(sb.apiUrl, client, p, code!);
   const mcp = await mcpClient(tokens.access_token);
-  const r = (await mcp.callTool({ name: "add_expense", arguments: { amount: 850, category: "外食", note: "E2E の昼ごはん" } })) as {
+  const tools = (await mcp.listTools()).tools.map((t) => t.name);
+  expect(tools).not.toContain("add_expense");
+  const r = (await mcp.callTool({ name: "list_recent", arguments: { limit: 5 } })) as {
     isError?: boolean;
-    structuredContent?: { account: string };
+    structuredContent?: { items: { note: string; amount: number }[] };
   };
   expect(r.isError).toBeFalsy();
-  expect(r.structuredContent?.account).toBe("現金");
+  expect(r.structuredContent?.items.find((t) => t.note === "E2E の昼ごはん")?.amount).toBe(850);
   await mcp.close();
-
-  // 画面の API でも見える（同じ利用者の家計簿に入った）
-  const today = new Date(Date.now() + 9 * 3600_000);
-  const list = await (await page.request.get(`/api/v1/transactions?year=${today.getUTCFullYear()}&month=${today.getUTCMonth() + 1}`)).json();
-  const row = (list.data as Array<{ note: string; source: string }>).find((t) => t.note === "E2E の昼ごはん");
-  expect(row?.source).toBe("api");
 });
 
 test("MC2 許可しない → AI の戻り先に access_denied", async ({ page }) => {
