@@ -1,0 +1,1505 @@
+{
+  "openapi": "3.2.0",
+  "info": {
+    "title": "カレンダー家計簿 API",
+    "version": "1.0.0",
+    "summary": "個人向け家計簿の REST API（読むだけの API キー＋画面用）",
+    "description": "家計簿アプリ（Next.js 16・Vercel hnd1・Supabase 東京）の API。\n自分のスクリプトやショートカットから、自分の家計簿のデータを**読み取れます（読むだけ）**。\n\n使い方（外に出す API）\n- 認証は API キー。設定 → 「AI との接続」→ 「API キー」で発行し、`Authorization: Bearer kbk_…` を付けて呼びます\n- 使えるのは 150枚プランの人だけです（本人の決定 12/15・mywork#1863）\n- 1分に60回まで（AI 接続（MCP）と合わせた回数）。超えると 429 と `Retry-After: 60`\n- 鍵は人に見せないでください。漏れたら設定の画面ですぐ失効できます\n- 記録・編集・削除の API は外に出していません（画面で行います）\n\n共通の決まり\n\n共通の決まり\n- 成功は `{ \"data\": ..., \"meta\": { \"total\": n } }`、失敗は `{ \"error\": { \"code\", \"message\", \"details\" } }`\n- 金額は日本円の整数（1〜9,999,999,999）。日付は日本時間の `YYYY-MM-DD`、月は `YYYY-MM`\n- 他人のデータは DB の RLS（auth.uid() = user_id）で見えない。他人の id を指定しても 404\n"
+  },
+  "servers": [
+    {
+      "url": "https://kakebo-omega.vercel.app",
+      "description": "本番"
+    },
+    {
+      "url": "http://localhost:3000",
+      "description": "ローカル（docker compose / npm run dev）"
+    }
+  ],
+  "security": [
+    {
+      "cookieSession": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "取引"
+    },
+    {
+      "name": "カテゴリ"
+    },
+    {
+      "name": "口座"
+    },
+    {
+      "name": "集計"
+    },
+    {
+      "name": "定期"
+    }
+  ],
+  "paths": {
+    "/api/v1/transactions": {
+      "get": {
+        "tags": [
+          "取引"
+        ],
+        "operationId": "listTransactions",
+        "summary": "月の取引の一覧",
+        "description": "指定した年月の取引を日付の新しい順に返します（消した取引は含みません）。",
+        "x-audience": "external",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "cookieSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 2000
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            }
+          },
+          {
+            "name": "account_id",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "category_id",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/TxType"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/TxSource"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "取引（日付の新しい順）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Transaction"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/transactions/{id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/Id"
+        }
+      ],
+      "get": {
+        "tags": [
+          "取引"
+        ],
+        "operationId": "getTransaction",
+        "summary": "取引を1件",
+        "description": "id で1件を返します。他人の取引・消した取引は 404 です。",
+        "x-audience": "external",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "cookieSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "取引",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/Transaction"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/categories": {
+      "get": {
+        "tags": [
+          "カテゴリ"
+        ],
+        "operationId": "listCategories",
+        "summary": "カテゴリの一覧",
+        "description": "みんな共通のカテゴリと、自分で作ったカテゴリを返します。",
+        "x-audience": "external",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "cookieSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "description": "絞り込み（income か expense）",
+            "schema": {
+              "$ref": "#/components/schemas/TxType"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "カテゴリ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Category"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/accounts": {
+      "get": {
+        "tags": [
+          "口座"
+        ],
+        "operationId": "listAccounts",
+        "summary": "口座（財布・カードなど）の一覧",
+        "description": "自分の口座を作った順に返します。",
+        "x-audience": "external",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "cookieSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "口座",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Account"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/Meta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/summary": {
+      "get": {
+        "tags": [
+          "集計"
+        ],
+        "operationId": "getMonthlySummary",
+        "summary": "月の集計（画面のダッシュボードと同じ数字）",
+        "description": "支出＝購入−返金。振替・借入・返済は含めない。今月は今日まで（定義は /about/definitions と src/lib/aggregate）。",
+        "x-audience": "external",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "cookieSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "YYYY-MM。省略すると今月（year と month でも可）",
+            "schema": {
+              "$ref": "#/components/schemas/Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "集計（形は src/app/api/v1/summary/handler.ts の serializeSummary）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data"
+                  ],
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/MonthlySummary"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/api/v1/fixed-costs": {
+      "get": {
+        "tags": [
+          "定期"
+        ],
+        "operationId": "listFixedCosts",
+        "summary": "定期の収入・支出（家賃・サブスク・給料）の一覧",
+        "description": "次の支払日（next_date）の早い順。止めているもの・終わったものは最後です。meta に月あたりの合計（有効なものだけ）が入ります。",
+        "x-audience": "external",
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "cookieSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "定期（形は src/lib/api-helpers.ts の serializeFixedCost）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "data",
+                    "meta"
+                  ],
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FixedCost"
+                      }
+                    },
+                    "meta": {
+                      "$ref": "#/components/schemas/FixedCostMeta"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "apiKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "kbk_…",
+        "description": "設定 → 「AI との接続」→ 「API キー」で発行した鍵（kbk_ で始まる47文字）。読むだけ。150枚プランの人と本人だけが使える。1分60回（AI 接続と合算）"
+      },
+      "cookieSession": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "sb-<ref>-auth-token",
+        "description": "画面のログイン（Supabase Auth のセッション Cookie）。外の道具からは使わない"
+      }
+    },
+    "parameters": {
+      "Id": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "$ref": "#/components/schemas/Uuid"
+        }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "ログインしていない・API キーが正しくない／失効した（code=UNAUTHORIZED）",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "使えない（code=FORBIDDEN）。API キーでは、プランが 150枚プランでない・解約した、などのとき",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "1分60回を超えた（code=RATE_LIMITED）。Retry-After 秒あとにもう一度",
+        "headers": {
+          "Retry-After": {
+            "description": "待つ秒数（60）",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "無い・他人のもの（code=NOT_FOUND）",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      },
+      "ValidationError": {
+        "description": "入力が違う（code=VALIDATION_ERROR）",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorBody"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Uuid": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "Date": {
+        "type": "string",
+        "format": "date",
+        "description": "日本時間の YYYY-MM-DD"
+      },
+      "Month": {
+        "type": "string",
+        "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+      },
+      "Yen": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 9999999999,
+        "description": "日本円の整数"
+      },
+      "TxType": {
+        "type": "string",
+        "enum": [
+          "income",
+          "expense"
+        ]
+      },
+      "TxKind": {
+        "type": "string",
+        "enum": [
+          "normal",
+          "refund",
+          "transfer",
+          "loan"
+        ],
+        "description": "normal=ふつう / refund=返金（type は income だけ） / transfer=振替 / loan=借入・返済"
+      },
+      "TxSource": {
+        "type": "string",
+        "enum": [
+          "manual",
+          "csv",
+          "auto",
+          "api",
+          "receipt"
+        ],
+        "description": "api=以前に AI 接続（/api/mcp）で追加したもの（いまの AI 接続は読むだけ） / auto=定期から / receipt=レシート"
+      },
+      "Meta": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "per_page": {
+            "type": "integer"
+          }
+        }
+      },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "UNAUTHORIZED",
+          "FORBIDDEN",
+          "NOT_FOUND",
+          "VALIDATION_ERROR",
+          "CONFLICT",
+          "PAYLOAD_TOO_LARGE",
+          "UNSUPPORTED_MEDIA_TYPE",
+          "RATE_LIMITED",
+          "AI_UNAVAILABLE",
+          "CANCELLED",
+          "BILLING_UNAVAILABLE",
+          "PAYMENT_FAILED",
+          "NOT_READY",
+          "INTERNAL_ERROR"
+        ]
+      },
+      "ErrorBody": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/ErrorCode"
+              },
+              "message": {
+                "type": "string",
+                "description": "日本語の説明（画面にそのまま出せる）"
+              },
+              "details": {
+                "type": "object",
+                "additionalProperties": true
+              }
+            }
+          }
+        }
+      },
+      "Transaction": {
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "account_id",
+          "category_id",
+          "fixed_cost_id",
+          "amount",
+          "type",
+          "kind",
+          "transaction_date",
+          "note",
+          "source",
+          "csv_import_id",
+          "deleted_at",
+          "created_at",
+          "updated_at",
+          "category",
+          "account"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "user_id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "account_id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "category_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fixed_cost_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Yen"
+          },
+          "type": {
+            "$ref": "#/components/schemas/TxType"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TxKind"
+          },
+          "transaction_date": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "$ref": "#/components/schemas/TxSource"
+          },
+          "csv_import_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deleted_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "category": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TransactionCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "account": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TransactionAccount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "TransactionCategory": {
+        "type": "object",
+        "description": "取引に付くカテゴリの要約",
+        "required": [
+          "id",
+          "name",
+          "color",
+          "icon"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "TransactionAccount": {
+        "type": "object",
+        "description": "取引に付く口座の要約",
+        "required": [
+          "id",
+          "name",
+          "type"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AccountType"
+          }
+        }
+      },
+      "AccountType": {
+        "type": "string",
+        "enum": [
+          "cash",
+          "credit_card",
+          "bank"
+        ],
+        "description": "現金・クレジットカード・銀行口座"
+      },
+      "Category": {
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "name",
+          "type",
+          "color",
+          "icon",
+          "is_default",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "user_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "みんな共通のカテゴリは null"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/TxType"
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "is_default": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Account": {
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "name",
+          "type",
+          "currency",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "user_id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AccountType"
+          },
+          "currency": {
+            "type": "string",
+            "example": "JPY"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FixedCost": {
+        "type": "object",
+        "description": "定期の収入・支出1件",
+        "required": [
+          "id",
+          "user_id",
+          "account_id",
+          "category_id",
+          "name",
+          "amount",
+          "type",
+          "cycle",
+          "billing_day",
+          "billing_month",
+          "start_date",
+          "end_date",
+          "is_active",
+          "match_note",
+          "match_any_amount",
+          "currency",
+          "is_subscription",
+          "manage_url",
+          "cancel_url",
+          "next_renewal_date",
+          "payment_card",
+          "memo",
+          "created_at",
+          "category",
+          "account",
+          "amount_yen",
+          "next_date",
+          "matched_count"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "user_id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "account_id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
+          "category_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "description": "定期の金額（currency の単位）"
+          },
+          "type": {
+            "$ref": "#/components/schemas/TxType"
+          },
+          "cycle": {
+            "type": "string",
+            "enum": [
+              "weekly",
+              "biweekly",
+              "monthly",
+              "yearly"
+            ],
+            "description": "毎週・隔週・毎月・毎年"
+          },
+          "billing_day": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "billing_month": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "start_date": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end_date": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "match_note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "match_any_amount": {
+            "type": "boolean"
+          },
+          "currency": {
+            "type": "string",
+            "example": "JPY"
+          },
+          "is_subscription": {
+            "type": "boolean"
+          },
+          "manage_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cancel_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "next_renewal_date": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Date"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "payment_card": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "category": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "name",
+                  "color"
+                ],
+                "properties": {
+                  "id": {
+                    "$ref": "#/components/schemas/Uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "color": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "account": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TransactionAccount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount_yen": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "ドル建てはいまの為替で円にした目安。相場が取れなければ null"
+          },
+          "next_date": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "次の支払日。止めている・終わったものは null"
+          },
+          "matched_count": {
+            "type": "integer",
+            "description": "条件に当てはまった手入力・CSV の取引の件数"
+          }
+        }
+      },
+      "FixedCostMeta": {
+        "type": "object",
+        "required": [
+          "total",
+          "monthly_expense_total",
+          "monthly_income_total",
+          "usd_jpy"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "monthly_expense_total": {
+            "type": "number",
+            "description": "月あたりの定期支出の合計（円。有効なものだけ。毎年は÷12、毎週は×52÷12）"
+          },
+          "monthly_income_total": {
+            "type": "number",
+            "description": "月あたりの定期収入の合計（円）"
+          },
+          "usd_jpy": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "ドル建ての換算に使った為替。ドル建てが無い・相場が取れないとき null"
+          }
+        }
+      },
+      "MonthlySummary": {
+        "type": "object",
+        "description": "月の集計（画面のダッシュボードと同じ数字。支出＝購入−返金、振替・借入・返済は含めない。今月は今日まで）",
+        "required": [
+          "definitions_version",
+          "month",
+          "today",
+          "period",
+          "expense",
+          "income",
+          "transfers",
+          "loans",
+          "scheduled",
+          "balance",
+          "fixed",
+          "by_category",
+          "frames",
+          "review",
+          "upcoming",
+          "forecast",
+          "total_income",
+          "total_expense"
+        ],
+        "properties": {
+          "definitions_version": {
+            "type": "string"
+          },
+          "month": {
+            "$ref": "#/components/schemas/Month"
+          },
+          "today": {
+            "$ref": "#/components/schemas/Date"
+          },
+          "period": {
+            "type": "object",
+            "required": [
+              "start",
+              "end",
+              "status"
+            ],
+            "properties": {
+              "start": {
+                "$ref": "#/components/schemas/Date"
+              },
+              "end": {
+                "$ref": "#/components/schemas/Date",
+                "description": "今月なら今日、過去・先の月なら月末"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "past",
+                  "current",
+                  "future"
+                ]
+              }
+            }
+          },
+          "expense": {
+            "type": "object",
+            "required": [
+              "total",
+              "purchases",
+              "refunds",
+              "purchase_count",
+              "refund_count",
+              "refund_heavy"
+            ],
+            "properties": {
+              "total": {
+                "type": "number",
+                "description": "購入−返金"
+              },
+              "purchases": {
+                "type": "number"
+              },
+              "refunds": {
+                "type": "number"
+              },
+              "purchase_count": {
+                "type": "integer"
+              },
+              "refund_count": {
+                "type": "integer"
+              },
+              "refund_heavy": {
+                "type": "boolean"
+              }
+            }
+          },
+          "income": {
+            "type": "object",
+            "required": [
+              "total",
+              "count"
+            ],
+            "properties": {
+              "total": {
+                "type": "number"
+              },
+              "count": {
+                "type": "integer"
+              }
+            }
+          },
+          "transfers": {
+            "type": "object",
+            "required": [
+              "out",
+              "in",
+              "count"
+            ],
+            "properties": {
+              "out": {
+                "type": "number"
+              },
+              "in": {
+                "type": "number"
+              },
+              "count": {
+                "type": "integer"
+              }
+            }
+          },
+          "loans": {
+            "type": "object",
+            "required": [
+              "repaid",
+              "borrowed",
+              "count"
+            ],
+            "properties": {
+              "repaid": {
+                "type": "number"
+              },
+              "borrowed": {
+                "type": "number"
+              },
+              "count": {
+                "type": "integer"
+              }
+            }
+          },
+          "scheduled": {
+            "type": "object",
+            "description": "今日より後の日付の取引（予定）",
+            "required": [
+              "expense",
+              "income",
+              "count"
+            ],
+            "properties": {
+              "expense": {
+                "type": "number"
+              },
+              "income": {
+                "type": "number"
+              },
+              "count": {
+                "type": "integer"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "balance": {
+            "type": "number",
+            "description": "収入−支出（今日まで）"
+          },
+          "fixed": {
+            "type": "object",
+            "required": [
+              "fixed_income",
+              "variable_income",
+              "fixed_expense",
+              "variable_expense"
+            ],
+            "properties": {
+              "fixed_income": {
+                "type": "number"
+              },
+              "variable_income": {
+                "type": "number"
+              },
+              "fixed_expense": {
+                "type": "number"
+              },
+              "variable_expense": {
+                "type": "number"
+              }
+            }
+          },
+          "by_category": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "category_id",
+                "name",
+                "color",
+                "amount",
+                "purchases",
+                "refunds",
+                "count",
+                "ratio"
+              ],
+              "properties": {
+                "category_id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "color": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "amount": {
+                  "type": "number"
+                },
+                "purchases": {
+                  "type": "number"
+                },
+                "refunds": {
+                  "type": "number"
+                },
+                "count": {
+                  "type": "integer"
+                },
+                "ratio": {
+                  "type": "number",
+                  "description": "支出の合計に対する割合（小数2桁）"
+                }
+              }
+            }
+          },
+          "frames": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "予算の費目（本人だけの機能。ふつうは null）"
+          },
+          "review": {
+            "type": "object",
+            "description": "要確認の件数",
+            "required": [
+              "refund_candidates",
+              "unassigned",
+              "scheduled",
+              "duplicates"
+            ],
+            "properties": {
+              "refund_candidates": {
+                "type": "integer"
+              },
+              "unassigned": {
+                "type": "integer",
+                "description": "未分類の件数"
+              },
+              "scheduled": {
+                "type": "integer"
+              },
+              "duplicates": {
+                "type": "integer"
+              }
+            }
+          },
+          "upcoming": {
+            "type": "array",
+            "description": "定期のまだ来ていない回",
+            "items": {
+              "type": "object",
+              "required": [
+                "fixed_cost_id",
+                "date",
+                "name",
+                "type",
+                "amount"
+              ],
+              "properties": {
+                "fixed_cost_id": {
+                  "$ref": "#/components/schemas/Uuid"
+                },
+                "date": {
+                  "$ref": "#/components/schemas/Date"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "$ref": "#/components/schemas/TxType"
+                },
+                "amount": {
+                  "type": "number"
+                }
+              }
+            }
+          },
+          "forecast": {
+            "type": "object",
+            "description": "今月の見込み込みの数字（実績＋定期のまだ来ていない回）",
+            "required": [
+              "applies",
+              "income",
+              "expense",
+              "balance",
+              "forecast_income",
+              "forecast_expense",
+              "count"
+            ],
+            "properties": {
+              "applies": {
+                "type": "boolean"
+              },
+              "income": {
+                "type": "number"
+              },
+              "expense": {
+                "type": "number"
+              },
+              "balance": {
+                "type": "number"
+              },
+              "forecast_income": {
+                "type": "number"
+              },
+              "forecast_expense": {
+                "type": "number"
+              },
+              "count": {
+                "type": "integer"
+              }
+            }
+          },
+          "total_income": {
+            "type": "number",
+            "description": "income.total と同じ（古い型との互換）"
+          },
+          "total_expense": {
+            "type": "number",
+            "description": "expense.total と同じ（古い型との互換）"
+          }
+        }
+      }
+    }
+  }
+}

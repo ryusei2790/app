@@ -1,0 +1,30 @@
+# 仕様書（docs/spec/openapi.yaml）の検査と、外に出す操作だけの切り出し（mywork#1863 段2）。
+#   npm run lint:api     … 文法・参照切れ・規則の検査（kakebo）
+#   npm run spec:public  … x-audience が external の操作だけを src/lib/api-docs/openapi-public.json に書き出す（kakebo-public）
+# 書き方は Redocly CLI v2（@redocly/cli）。落ちる規則は下で理由つきで warn・off に下げている
+extends:
+  - recommended
+
+apis:
+  kakebo:
+    root: docs/spec/openapi.yaml
+  kakebo-public:
+    root: docs/spec/openapi.yaml
+    decorators:
+      # 外に出す操作（API キーで読める6つの GET）だけを残す。使わなくなった部品（画面専用の型・応答）は消す
+      filter-in:
+        property: x-audience
+        value:
+          - external
+      remove-unused-components: on
+
+rules:
+  # タグは画面の区分の日本語の見出しで、説明文は付けない（operation の summary・description で足りる）
+  tag-description: off
+  # 仕様書の info に license・連絡先は書かない（非公開のサービス。公開の説明ページには出さない）
+  info-license: off
+  # servers にはローカル（http://localhost:3000）を開発者向けに残している
+  no-server-example.com: off
+  # 画面・Stripe・Cron・案内の口には 4xx／2xx の応答を細かく書かない（外に出す6つの GET は 401・403・429 まで書く）
+  operation-4xx-response: off
+  operation-2xx-response: off
