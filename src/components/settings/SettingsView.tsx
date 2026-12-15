@@ -16,6 +16,7 @@ import type { Account, Category } from "@/types/database";
 import { DataFlowTable } from "./DataFlowTable";
 import { DataPanel } from "./DataPanel";
 import { AiConnectionPanel } from "./AiConnectionPanel";
+import { ApiKeyPanel } from "./ApiKeyPanel";
 import { PlanPanel } from "./PlanPanel";
 import { apiErrorMessage, errorMessage } from "@/lib/errors/api-error";
 
@@ -290,8 +291,13 @@ export function SettingsView({ isOwner = false }: { isOwner?: boolean }) {
       {/* ─── データの流れ（何が外に出るか。mywork#425 第1弾） ─────────── */}
       {tab === "data-flow" && <DataFlowTable />}
 
-      {/* ─── AI との接続（利用者の AI エージェントからの読み書き。mywork#882） ─────────── */}
-      {tab === "ai" && <AiConnectionPanel />}
+      {/* ─── AI との接続（利用者の AI エージェントからの読み取り。mywork#882）と API キー（mywork#1863） ─────────── */}
+      {tab === "ai" && (
+        <>
+          <AiConnectionPanel />
+          <ApiKeyPanel onOpenPlan={() => setTab("plan")} />
+        </>
+      )}
 
       {/* ─── プラン（申し込み・上げる・お支払いの管理。mywork#1729 K9） ─────────── */}
       {tab === "plan" && <PlanPanel />}
