@@ -12,11 +12,13 @@ import { checkRefs, normalizeCategoryId } from "@/lib/ownership";
 import { checkKindType, parseDateOnly, parseKind, parseYenAmount } from "@/lib/validation/transaction";
 import { dateOnlyToDb, isValidYearMonth, monthRange } from "@/lib/date/jst";
 import { ok, created, error, requireAuth, readJsonBody, serializeTransaction } from "@/lib/api-helpers";
+import { requireAuthOrApiKey } from "@/lib/api-key/auth";
 
-/** GET /api/v1/transactions — 収支一覧取得 */
+/** GET /api/v1/transactions — 収支一覧取得（外向き: API キーでも呼べる） */
 export async function GET(request: NextRequest) {
-  const { user, response } = await requireAuth();
+  const { caller, response } = await requireAuthOrApiKey(request, "listTransactions");
   if (response) return response;
+  const user = caller.user;
 
   const { searchParams } = new URL(request.url);
   const year = parseInt(searchParams.get("year") ?? "");

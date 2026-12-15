@@ -81,7 +81,7 @@ describe("R1 定期支出は件数の上限なく登録できる", () => {
       const r = await createFc({ account_id: account, name: `サブスク${i}`, amount: 100 + i, billing_day: (i % 28) + 1 });
       expect(r.status).toBe(201);
     }
-    const res = await fcList.GET();
+    const res = await fcList.GET(getRequest("/api/v1/fixed-costs"));
     const { data } = await readJson(res);
     expect(data).toHaveLength(100);
   });
@@ -310,7 +310,7 @@ describe("R9 一覧は次回日付順で、月の固定費合計が出る", () =
     await createFc({ account_id: account, name: "止めた", amount: 9999, billing_day: 1, is_active: false });
     await createFc({ account_id: account, name: "給料", amount: 200000, type: "income", billing_day: day(m), start_date: m });
 
-    const res = await fcList.GET();
+    const res = await fcList.GET(getRequest("/api/v1/fixed-costs"));
     const { data, meta } = (await res.json()) as { data: { name: string; next_date: string | null }[]; meta: Record<string, number> };
     expect(data.map((x) => [x.name, x.next_date])).toEqual([
       ["毎週", addDays(today, 2)],
@@ -389,7 +389,7 @@ describe("ドル建ての定期（#229 残り②）", () => {
       expect(r.body.data.currency).toBe("USD");
       expect((await createFc({ account_id: account, name: "x", amount: 9.999, currency: "USD", billing_day: 1 })).status).toBe(422);
 
-      const { data, meta } = (await (await fcList.GET()).json()) as { data: { amount: number; amount_yen: number }[]; meta: Record<string, number> };
+      const { data, meta } = (await (await fcList.GET(getRequest("/api/v1/fixed-costs"))).json()) as { data: { amount: number; amount_yen: number }[]; meta: Record<string, number> };
       expect(data[0]).toMatchObject({ amount: 110, amount_yen: 16500 });
       expect(meta.monthly_expense_total).toBe(16500);
       expect(meta.usd_jpy).toBe(150);
@@ -423,7 +423,7 @@ describe("サブスクの管理欄（mywork#742 ②）", () => {
     });
     const id = r.body.data.id;
 
-    const { data } = (await (await fcList.GET()).json()) as { data: Record<string, unknown>[] };
+    const { data } = (await (await fcList.GET(getRequest("/api/v1/fixed-costs"))).json()) as { data: Record<string, unknown>[] };
     expect(data[0]).toMatchObject({ is_subscription: true, payment_card: "楽天カード VISA", next_renewal_date: addDays(todayJst(), 40) });
 
     // 送らなかった項目は変わらない。空文字は消す

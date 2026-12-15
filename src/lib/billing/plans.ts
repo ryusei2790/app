@@ -9,7 +9,7 @@
  *   - 本人（OWNER_USER_IDS）… 上限なし
  *   - レシートを読む AI はどれも「高い AI」（今の RECEIPT_MODEL）
  *   - 正規に進まなかった人（契約なし・解約・未払い）… レシートの画像入力・決算・案内チャットは止める。
- *     手入力・CSV・グラフ・データ・AI 接続（MCP）は残す
+ *     手入力・CSV・グラフ・データは残す。AI 接続（MCP）と外向き API は、12/15 ⑥B で上のプランだけに変更（mywork#1863。下の API_PLAN_IDS）
  *
  * K8 で作るのは「判定」まで。契約なしの人を実際に止めるのは K10（それまでは今の無料の上限のまま。
  * receiptQuotaFor の none の行）。契約の表を書くのは K9（Stripe の Webhook）。
@@ -32,6 +32,19 @@ export const PLANS: Record<PlanId, PlanDef> = {
   standard: { id: "standard", label: "60枚プラン", priceYen: 500, receiptMonth: 60 },
   large: { id: "large", label: "150枚プラン", priceYen: 1200, receiptMonth: 150 },
 };
+
+/**
+ * AI 接続（MCP）と外向き API（API キー）を使えるプラン（12/15 本人の答え ⑥B「上のプランだけ」の AI の読み。mywork#1863）。
+ * いまは 150枚プラン（large）だけ。60枚プラン（standard）も使えるようにするなら、ここに "standard" を足す1行でよい。
+ * 本人（OWNER_USER_IDS）は契約に関係なく使える
+ */
+export const API_PLAN_IDS: readonly PlanId[] = ["large"];
+
+/** API・MCP が使えないときの一言（403 と MCP のエラーで同じ文を使う）。プラン名は API_PLAN_IDS から作る */
+export function apiPlanMessage(): string {
+  const names = API_PLAN_IDS.map((id) => PLANS[id].label).join("・");
+  return `API と AI 接続は${names}で使えます。設定のプランからお選びください。`;
+}
 
 export function isPlanId(v: unknown): v is PlanId {
   return v === "intro" || v === "standard" || v === "large";
@@ -82,11 +95,12 @@ export interface Entitlement {
   /** どの人も残す（こちらの AI 代がかからない・預かったデータを人質にしない） */
   manualEntry: true;
   csv: true;
-  mcp: true;
+  /** AI 接続（MCP）と外向き API（API キー）。API_PLAN_IDS のプランと本人だけ */
+  api: boolean;
   receiptAi: ReceiptAi | null;
 }
 
-const ALWAYS = { manualEntry: true, csv: true, mcp: true } as const;
+const ALWAYS = { manualEntry: true, csv: true } as const;
 
 /** 契約が「いま使える」か */
 export function isContractLive(c: PlanContract, now: Date): boolean {
@@ -102,13 +116,13 @@ export function isContractLive(c: PlanContract, now: Date): boolean {
  */
 export function resolveEntitlement(args: { owner: boolean; contract: PlanContract | null; now: Date }): Entitlement {
   if (args.owner) {
-    return { kind: "owner", plan: null, receiptImage: true, closing: true, chat: true, receiptAi: "high", ...ALWAYS };
+    return { kind: "owner", plan: null, receiptImage: true, closing: true, chat: true, receiptAi: "high", api: true, ...ALWAYS };
   }
   const c = args.contract;
   if (c && isPlanId(c.plan) && isContractLive(c, args.now)) {
-    return { kind: "plan", plan: PLANS[c.plan], receiptImage: true, closing: true, chat: true, receiptAi: "high", ...ALWAYS };
+    return { kind: "plan", plan: PLANS[c.plan], receiptImage: true, closing: true, chat: true, receiptAi: "high", api: API_PLAN_IDS.includes(c.plan), ...ALWAYS };
   }
-  return { kind: "none", plan: null, receiptImage: false, closing: false, chat: false, receiptAi: null, ...ALWAYS };
+  return { kind: "none", plan: null, receiptImage: false, closing: false, chat: false, receiptAi: null, api: false, ...ALWAYS };
 }
 
 /** DB 関数の integer に収まる最大値（＝上限なし） */

@@ -15,6 +15,7 @@ import { conditionFromRecord, nextDueDate, txFromRecord } from "@/lib/fixed-cost
 import { countMatches } from "@/lib/fixed/classify";
 import { getUsdJpyRate, usdToYen } from "@/lib/fx/usd-jpy";
 import { ok, created, error, requireAuth, readJsonBody, serializeFixedCost } from "@/lib/api-helpers";
+import { requireAuthOrApiKey } from "@/lib/api-key/auth";
 
 const INCLUDE = {
   category: { select: { id: true, name: true, color: true } },
@@ -22,16 +23,17 @@ const INCLUDE = {
 } as const;
 
 /**
- * GET /api/v1/fixed-costs — 一覧（R9）
+ * GET /api/v1/fixed-costs — 一覧（R9）（外向き: API キーでも呼べる）
  * 次回の支払日（next_date）の昇順。止めている・終わったものは next_date=null で最後。
  * meta に月あたりの支出合計・収入合計（有効なものだけ。毎年は ÷12、毎週は ×52÷12）。
  * ドル建ての定期は、いまのドル円（latest）で円に直した目安 amount_yen を付け、月の合計にもその円で入れる。
  *   相場が取れなければ amount_yen=null・合計に入れない・meta.usd_jpy=null（画面で「相場が取れず合計に入っていない」と出す）。
  * 各定期に matched_count（固定の条件に当てはまった手入力・CSV の取引の件数。条件が合っているかを本人が確かめる用）。
  */
-export async function GET() {
-  const { user, response } = await requireAuth();
+export async function GET(request: Request) {
+  const { caller, response } = await requireAuthOrApiKey(request, "listFixedCosts");
   if (response) return response;
+  const user = caller.user;
 
   const { fixedCosts, txs } = await withUserDb(user.id, async (db) => {
     const fixedCosts = await db.fixedCost.findMany({ where: { userId: user.id }, include: INCLUDE, orderBy: { createdAt: "asc" } });

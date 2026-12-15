@@ -153,6 +153,45 @@ export async function readPlanContractRow(userId: string): Promise<PlanContractR
   }
 }
 
+// ─── 外向き API の鍵（mywork#1863 段2）。鍵から持ち主を引くのは RLS の外でしかできない ─────────────
+
+/** 鍵の照合の結果。返すのは id・持ち主・scope・画面の印だけ（ハッシュは返さない） */
+export interface ActiveApiKey {
+  id: string;
+  userId: string;
+  scope: string;
+  prefix: string;
+}
+
+/**
+ * ハッシュが一致する、失効していない鍵を1つ引く。無ければ null（でたらめ・失効を区別しない）。
+ * hash は lib/api-key/key.ts の hashApiKey で作った値だけを渡すこと。
+ * 表がまだ無い本番（migration 20261215100000 の前）では null＝どの鍵も通らない
+ */
+export async function findActiveApiKeyByHash(hash: string): Promise<ActiveApiKey | null> {
+  try {
+    const row = await prisma.apiKey.findFirst({
+      where: { keyHash: hash, revokedAt: null },
+      select: { id: true, userId: true, scope: true, keyPrefix: true },
+    });
+    return row ? { id: row.id, userId: row.userId, scope: row.scope, prefix: row.keyPrefix } : null;
+  } catch (e) {
+    if (isUndefinedTableError(e)) return null;
+    throw e;
+  }
+}
+
+/** 最後に使った時刻を更新する間隔（毎回書かない） */
+const LAST_USED_INTERVAL_MS = 60_000;
+
+/** 最後に使った時刻を入れる。null か 60秒より前のときだけ更新する（呼ぶたびの書き込みを避ける） */
+export async function touchApiKeyLastUsed(id: string, now: Date): Promise<void> {
+  await prisma.apiKey.updateMany({
+    where: { id, OR: [{ lastUsedAt: null }, { lastUsedAt: { lt: new Date(now.getTime() - LAST_USED_INTERVAL_MS) } }] },
+    data: { lastUsedAt: now },
+  });
+}
+
 // ─── プランの契約を Stripe から書く（mywork#1729 K9）。書くのはここだけ ─────────────
 
 /** 申し込み・お支払いの管理・上げるときに要る、本人の契約（Stripe の ID つき）。サーバーの中だけで使い、画面には出さない */

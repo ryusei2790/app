@@ -7,6 +7,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  API_PLAN_IDS,
   PERIOD_END_GRACE_MS,
   PLANS,
   UNLIMITED,
@@ -52,7 +53,7 @@ describe("K8-2 いま何を使えるか", () => {
     expect(receiptQuotaFor(e, legacy)).toEqual({ userDay: UNLIMITED, userMonth: PLANS[plan].receiptMonth, exemptGlobal: true });
   });
 
-  it("契約なし: 画像入力・決算・案内チャットは止める判定。手入力・CSV・AI 接続は残す", () => {
+  it("契約なし: 画像入力・決算・案内チャット・API/AI 接続は止める判定。手入力・CSV は残す", () => {
     const e = resolveEntitlement({ owner: false, contract: null, now });
     expect(e).toMatchObject({
       kind: "none",
@@ -62,7 +63,7 @@ describe("K8-2 いま何を使えるか", () => {
       chat: false,
       manualEntry: true,
       csv: true,
-      mcp: true,
+      api: false,
       receiptAi: null,
     });
   });
@@ -156,5 +157,28 @@ describe("K8-5 表が無い（migration の前の本番）を見分ける", () =
     expect(isUndefinedTableError({ code: "42501" })).toBe(false);
     expect(isUndefinedTableError(new Error("connection refused"))).toBe(false);
     expect(isUndefinedTableError(null)).toBe(false);
+  });
+});
+
+describe("API・AI 接続を使えるプラン（⑥B、mywork#1863）", () => {
+  it("P-API1 本人は契約がなくても使える", () => {
+    expect(resolveEntitlement({ owner: true, contract: null, now }).api).toBe(true);
+  });
+
+  it("P-API2 150枚プラン（large）の有効な契約は使える", () => {
+    expect(resolveEntitlement({ owner: false, contract: contract({ plan: "large" }), now }).api).toBe(true);
+  });
+
+  it("P-API3 はじめの3か月・60枚プランは使えない（API_PLAN_IDS は large だけ）", () => {
+    expect(API_PLAN_IDS).toEqual(["large"]);
+    for (const plan of ["intro", "standard"] as const) {
+      expect(resolveEntitlement({ owner: false, contract: contract({ plan }), now }).api).toBe(false);
+    }
+  });
+
+  it("P-API4 150枚プランでも解約・未払いなら使えない", () => {
+    for (const status of ["canceled", "unpaid"] as const) {
+      expect(resolveEntitlement({ owner: false, contract: contract({ plan: "large", status }), now }).api).toBe(false);
+    }
   });
 });

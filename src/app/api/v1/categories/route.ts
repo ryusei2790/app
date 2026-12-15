@@ -9,11 +9,13 @@
 import { NextRequest } from "next/server";
 import { withUserDb } from "@/lib/db";
 import { ok, created, error, requireAuth, readJsonBody, serializeCategory } from "@/lib/api-helpers";
+import { requireAuthOrApiKey } from "@/lib/api-key/auth";
 
-/** GET /api/v1/categories — カテゴリ一覧 */
+/** GET /api/v1/categories — カテゴリ一覧（外向き: API キーでも呼べる） */
 export async function GET(request: NextRequest) {
-  const { user, response } = await requireAuth();
+  const { caller, response } = await requireAuthOrApiKey(request, "listCategories");
   if (response) return response;
+  const user = caller.user;
 
   const { searchParams } = new URL(request.url);
   const type = searchParams.get("type"); // "income" | "expense" | null
