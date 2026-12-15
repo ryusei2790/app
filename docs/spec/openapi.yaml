@@ -1,0 +1,970 @@
+# 家計簿（ryusei2790/app）の REST API 仕様書（叩き台）
+# 書き方の決まり: docs/2026-12-15_API・MCP仕様書の書き方.md
+# 2026-12-15 dev-13（mywork#1863 段1）。origin/main abd09ea の src/app/**/route.ts から書き起こした。
+# x-audience: screen=画面専用 / owner=社長だけ / system=決まった相手だけ / public=だれでも / external-candidate=外に出す候補（判断待ち）
+openapi: 3.2.0
+info:
+  title: カレンダー家計簿 API
+  version: 0.1.0-draft
+  summary: 個人向け家計簿の REST API（画面用＋外に出す候補）
+  description: |
+    家計簿アプリ（Next.js 16・Vercel hnd1・Supabase 東京）の API。
+    今は画面（Cookie のログイン）から使う API がほとんどで、外の道具から使える口は MCP（/api/mcp、docs/spec/mcp-tools.md）だけ。
+    どこまで外に出すか・認証・料金は本人の判断待ち（mywork#1863）。
+
+    共通の決まり
+    - 成功は `{ "data": ..., "meta": { "total": n } }`、失敗は `{ "error": { "code", "message", "details" } }`
+    - 金額は日本円の整数（1〜9,999,999,999）。日付は日本時間の `YYYY-MM-DD`、月は `YYYY-MM`
+    - 他人のデータは DB の RLS（auth.uid() = user_id）で見えない。他人の id を指定しても 404
+servers:
+  - url: https://kakebo-omega.vercel.app
+    description: 本番
+  - url: http://localhost:3000
+    description: ローカル（docker compose / npm run dev）
+tags:
+  - name: 取引
+  - name: カテゴリ
+  - name: 口座
+  - name: 集計
+  - name: 定期
+  - name: 取り込み・書き出し
+  - name: レシート
+  - name: 決算
+  - name: AI
+  - name: 課金
+  - name: アカウント
+  - name: 社長専用
+  - name: 運用
+  - name: MCP の案内
+security:
+  - cookieSession: []
+paths:
+  /api/v1/transactions:
+    get:
+      tags: [取引]
+      operationId: listTransactions
+      summary: 月の取引の一覧
+      x-audience: external-candidate
+      parameters:
+        - { name: year, in: query, required: true, schema: { type: integer, minimum: 2000 } }
+        - { name: month, in: query, required: true, schema: { type: integer, minimum: 1, maximum: 12 } }
+        - { name: account_id, in: query, schema: { $ref: '#/components/schemas/Uuid' } }
+        - { name: category_id, in: query, schema: { $ref: '#/components/schemas/Uuid' } }
+        - { name: type, in: query, schema: { $ref: '#/components/schemas/TxType' } }
+        - { name: source, in: query, schema: { $ref: '#/components/schemas/TxSource' } }
+      responses:
+        '200':
+          description: 取引（日付の新しい順）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Transaction' } }
+                  meta: { $ref: '#/components/schemas/Meta' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    post:
+      tags: [取引]
+      operationId: createTransaction
+      summary: 取引を1件追加
+      x-audience: external-candidate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTransaction' }
+      responses:
+        '201':
+          description: 作った取引
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/Transaction' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/transactions/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    get:
+      tags: [取引]
+      operationId: getTransaction
+      summary: 取引を1件
+      x-audience: external-candidate
+      responses:
+        '200':
+          description: 取引
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { data: { $ref: '#/components/schemas/Transaction' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [取引]
+      operationId: updateTransaction
+      summary: 取引を直す（送った項目だけ）
+      x-audience: external-candidate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateTransaction' }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    delete:
+      tags: [取引]
+      operationId: deleteTransaction
+      summary: 取引を消す（論理削除）
+      x-audience: external-candidate
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/categories:
+    get:
+      tags: [カテゴリ]
+      operationId: listCategories
+      summary: カテゴリの一覧
+      x-audience: external-candidate
+      responses:
+        '200':
+          description: カテゴリ
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Category' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [カテゴリ]
+      operationId: createCategory
+      summary: カテゴリを足す
+      x-audience: screen
+      responses:
+        '201': { $ref: '#/components/responses/Created' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/categories/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    put:
+      tags: [カテゴリ]
+      operationId: updateCategory
+      summary: カテゴリを直す
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [カテゴリ]
+      operationId: deleteCategory
+      summary: カテゴリを消す
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/accounts:
+    get:
+      tags: [口座]
+      operationId: listAccounts
+      summary: 口座（財布・カードなど）の一覧
+      x-audience: external-candidate
+      responses:
+        '200':
+          description: 口座
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Account' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [口座]
+      operationId: createAccount
+      summary: 口座を足す
+      x-audience: screen
+      responses:
+        '201': { $ref: '#/components/responses/Created' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/accounts/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    put:
+      tags: [口座]
+      operationId: updateAccount
+      summary: 口座を直す
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [口座]
+      operationId: deleteAccount
+      summary: 口座を消す
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/summary:
+    get:
+      tags: [集計]
+      operationId: getMonthlySummary
+      summary: 月の集計（画面のダッシュボードと同じ数字）
+      description: 支出＝購入−返金。振替・借入・返済は含めない。今月は今日まで（定義は /about/definitions と src/lib/aggregate）。
+      x-audience: external-candidate
+      parameters:
+        - { name: month, in: query, description: 'YYYY-MM。省略すると今月（year と month でも可）', schema: { $ref: '#/components/schemas/Month' } }
+      responses:
+        '200':
+          description: 集計（形は src/app/api/v1/summary/handler.ts の serializeSummary。段2で項目を書き起こす）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      month: { $ref: '#/components/schemas/Month' }
+                      total_income: { type: integer }
+                      total_expense: { type: integer }
+                    additionalProperties: true
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/dashboard/summary:
+    get:
+      tags: [集計]
+      operationId: getDashboardSummaryLegacy
+      summary: 古い入口（/api/v1/summary と同じ中身）
+      deprecated: true
+      x-audience: screen
+      parameters:
+        - { name: year, in: query, schema: { type: integer } }
+        - { name: month, in: query, schema: { type: integer } }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/review:
+    get:
+      tags: [集計]
+      operationId: getReview
+      summary: 要確認（未分類・二重登録の疑いなど）
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/usage:
+    get:
+      tags: [集計]
+      operationId: getUsage
+      summary: 今月の使用量（レシート読取・AI の回数）
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/widget/summary:
+    get:
+      tags: [集計]
+      operationId: getWidgetSummary
+      summary: iPhone ウィジェット用の今月の集計（社長1人分）
+      x-audience: system
+      security:
+        - widgetToken: []
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/fixed-costs:
+    get:
+      tags: [定期]
+      operationId: listFixedCosts
+      summary: 定期の収入・支出（家賃・サブスク・給料）の一覧
+      x-audience: external-candidate
+      responses:
+        '200':
+          description: 定期（形は src/lib/api-helpers.ts の serializeFixedCost）
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { type: object, additionalProperties: true } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [定期]
+      operationId: createFixedCost
+      summary: 定期を足す
+      x-audience: screen
+      responses:
+        '201': { $ref: '#/components/responses/Created' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/fixed-costs/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    put:
+      tags: [定期]
+      operationId: updateFixedCost
+      summary: 定期を直す
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [定期]
+      operationId: deleteFixedCost
+      summary: 定期を消す
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/fixed-costs/generate:
+    post:
+      tags: [定期]
+      operationId: generateFixedCostTransactions
+      summary: 定期から今月分の取引を作る（画面のボタン）
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/import:
+    get:
+      tags: [取り込み・書き出し]
+      operationId: listImports
+      summary: CSV の取り込みの履歴
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [取り込み・書き出し]
+      operationId: importCsv
+      summary: CSV を取り込む
+      x-audience: screen
+      responses:
+        '201': { $ref: '#/components/responses/Created' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '413': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/import/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    delete:
+      tags: [取り込み・書き出し]
+      operationId: deleteImport
+      summary: 取り込んだ1回分をまとめて取り消す
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/export:
+    get:
+      tags: [取り込み・書き出し]
+      operationId: exportData
+      summary: 書き出し（CSV・バックアップ）
+      x-audience: screen
+      responses:
+        '200':
+          description: ファイル
+          content:
+            text/csv: {}
+            application/json: {}
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/restore:
+    post:
+      tags: [取り込み・書き出し]
+      operationId: restoreBackup
+      summary: バックアップから戻す
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/receipts/parse:
+    post:
+      tags: [レシート]
+      operationId: parseReceipt
+      summary: レシートの画像を読む（AI。月の回数に上限）
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/Error' }
+  /api/v1/receipts:
+    post:
+      tags: [レシート]
+      operationId: saveReceipt
+      summary: 読んだレシートを取引として保存
+      x-audience: screen
+      responses:
+        '201': { $ref: '#/components/responses/Created' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/receipts/duplicates:
+    post:
+      tags: [レシート]
+      operationId: findReceiptDuplicates
+      summary: 保存前の重複の確認
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/closing:
+    get:
+      tags: [決算]
+      operationId: getClosing
+      summary: 月の決算（まとめ・設定）
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [決算]
+      operationId: runClosing
+      summary: 決算のまとめを作る
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      tags: [決算]
+      operationId: updateClosingSettings
+      summary: 決算の設定
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/closing/goal:
+    put:
+      tags: [決算]
+      operationId: updateMonthlyGoal
+      summary: 月の目標
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/ask:
+    post:
+      tags: [AI]
+      operationId: askAboutMoney
+      summary: 家計の質問に AI が答える
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/chat:
+    post:
+      tags: [AI]
+      operationId: chatAddFeature
+      summary: チャットで機能を足す（画面の並び替えなど）
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/menu:
+    get:
+      tags: [アカウント]
+      operationId: getMenu
+      summary: 画面のメニューの並び
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      tags: [アカウント]
+      operationId: updateMenu
+      summary: メニューの並びを保存
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/requests:
+    get:
+      tags: [アカウント]
+      operationId: listMyRequests
+      summary: 自分が出した要望の一覧
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/account/delete-all:
+    post:
+      tags: [アカウント]
+      operationId: deleteAllData
+      summary: 自分のデータを全部消す
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/account/delete-account:
+    post:
+      tags: [アカウント]
+      operationId: deleteAccountAndUser
+      summary: 退会（社長は不可）
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/billing:
+    get:
+      tags: [課金]
+      operationId: getBilling
+      summary: 今のプラン
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/billing/checkout:
+    post:
+      tags: [課金]
+      operationId: createCheckout
+      summary: Stripe の支払い画面を作る
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/v1/billing/portal:
+    post:
+      tags: [課金]
+      operationId: createBillingPortal
+      summary: Stripe の管理画面を開く
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/billing/upgrade:
+    post:
+      tags: [課金]
+      operationId: upgradePlan
+      summary: プランを上げる（差額をその場で請求）
+      x-audience: screen
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '402': { $ref: '#/components/responses/Error' }
+  /api/v1/budget:
+    get:
+      tags: [社長専用]
+      operationId: getBudgetLedger
+      summary: 予算台帳
+      x-audience: owner
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/budget/frames:
+    put:
+      tags: [社長専用]
+      operationId: updateBudgetFrames
+      summary: 予算枠
+      x-audience: owner
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/budget/rules:
+    get:
+      tags: [社長専用]
+      operationId: listBudgetRules
+      summary: 仕分けの規則の一覧
+      x-audience: owner
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [社長専用]
+      operationId: createBudgetRule
+      summary: 規則を足す
+      x-audience: owner
+      responses:
+        '201': { $ref: '#/components/responses/Created' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/budget/rules/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    put:
+      tags: [社長専用]
+      operationId: updateBudgetRule
+      summary: 規則を直す
+      x-audience: owner
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    delete:
+      tags: [社長専用]
+      operationId: deleteBudgetRule
+      summary: 規則を消す
+      x-audience: owner
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/admin/requests:
+    get:
+      tags: [社長専用]
+      operationId: adminListRequests
+      summary: 利用者の要望の一覧
+      x-audience: owner
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    patch:
+      tags: [社長専用]
+      operationId: adminUpdateRequest
+      summary: 要望の状態を変える
+      x-audience: owner
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/admin/waitlist:
+    get:
+      tags: [社長専用]
+      operationId: adminListWaitlist
+      summary: 順番待ちの一覧
+      x-audience: owner
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/auth/password-reset/request:
+    post:
+      tags: [アカウント]
+      operationId: requestPasswordReset
+      summary: パスワード再設定のメールを送る
+      x-audience: public
+      security: [{}]
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '429': { $ref: '#/components/responses/Error' }
+  /api/auth/password-reset/confirm:
+    post:
+      tags: [アカウント]
+      operationId: confirmPasswordReset
+      summary: 新しいパスワードを決める
+      x-audience: public
+      security: [{}]
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /auth/callback:
+    get:
+      tags: [アカウント]
+      operationId: authCallback
+      summary: ログインのメールのリンクから戻る所（Supabase Auth）
+      x-audience: public
+      security: [{}]
+      responses:
+        '302': { description: 画面へ移る（戻り先はサイト内のパスだけ） }
+  /api/waitlist:
+    post:
+      tags: [運用]
+      operationId: joinWaitlist
+      summary: 順番待ちに登録
+      x-audience: public
+      security: [{}]
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/lp/view:
+    post:
+      tags: [運用]
+      operationId: recordLandingView
+      summary: 着地ページの表示回数を数える
+      x-audience: public
+      security: [{}]
+      responses:
+        '204': { description: 数えた }
+  /api/health:
+    get:
+      tags: [運用]
+      operationId: health
+      summary: 動いているか（DB と Cron）
+      x-audience: public
+      security: [{}]
+      responses:
+        '200':
+          description: 例 {"db":true,"cron":true}
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  db: { type: boolean }
+                  cron: { type: boolean }
+  /api/cron/fixed-costs:
+    get:
+      tags: [運用]
+      operationId: cronFixedCosts
+      summary: 毎日の定期の取引づくり（Vercel Cron）
+      x-audience: system
+      security:
+        - cronSecret: []
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/stripe/webhook:
+    post:
+      tags: [課金]
+      operationId: stripeWebhook
+      summary: Stripe からの知らせ
+      x-audience: system
+      security:
+        - stripeSignature: []
+      responses:
+        '200': { description: 受け取った }
+        '400': { description: 署名が合わない }
+  /.well-known/oauth-protected-resource/api/mcp:
+    get:
+      tags: [MCP の案内]
+      operationId: getProtectedResourceMetadata
+      summary: MCP の認可の案内（RFC 9728）
+      description: AI のクライアントが /api/mcp の 401 の WWW-Authenticate からたどって読む。認可サーバーは Supabase Auth。
+      x-audience: public
+      security: [{}]
+      responses:
+        '200':
+          description: 案内
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProtectedResourceMetadata' }
+  /api/mcp:
+    post:
+      tags: [MCP の案内]
+      operationId: mcpEndpoint
+      summary: MCP の窓口（Streamable HTTP・JSON-RPC 2.0）
+      description: 中身（道具）は docs/spec/mcp-tools.md。ここでは HTTP の入口と認証だけを書く。
+      x-audience: external-candidate
+      security:
+        - mcpOAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: JSON-RPC 2.0 のリクエスト }
+      responses:
+        '200':
+          description: JSON-RPC 2.0 の応答
+          content:
+            application/json:
+              schema: { type: object }
+        '401':
+          description: トークンが無い・駄目。WWW-Authenticate に resource_metadata の URL
+          headers:
+            WWW-Authenticate:
+              schema: { type: string }
+    get:
+      tags: [MCP の案内]
+      operationId: mcpEndpointGet
+      summary: 同じ処理に渡す（状態なしなので SSE の流れは開かない。SDK が 405 を返す）
+      x-audience: external-candidate
+      security:
+        - mcpOAuth: []
+      responses:
+        '405': { description: 使わない }
+        '401': { description: トークンが無い・駄目 }
+    delete:
+      tags: [MCP の案内]
+      operationId: mcpEndpointDelete
+      summary: セッションの終了（状態なしなので使わない。SDK が 405 を返す）
+      x-audience: external-candidate
+      security:
+        - mcpOAuth: []
+      responses:
+        '405': { description: 使わない }
+        '401': { description: トークンが無い・駄目 }
+components:
+  securitySchemes:
+    cookieSession:
+      type: apiKey
+      in: cookie
+      name: sb-<ref>-auth-token
+      description: 画面のログイン（Supabase Auth のセッション Cookie）。外の道具からは使わない
+    mcpOAuth:
+      type: oauth2
+      description: Supabase Auth の OAuth 2.1 サーバー（ベータ）。クライアントは動的登録（DCR）。PKCE 必須。/api/mcp だけで使える
+      oauth2MetadataUrl: https://vqimpbelkydklhuhhdpg.supabase.co/.well-known/oauth-authorization-server/auth/v1
+      flows:
+        authorizationCode:
+          authorizationUrl: https://vqimpbelkydklhuhhdpg.supabase.co/auth/v1/oauth/authorize
+          tokenUrl: https://vqimpbelkydklhuhhdpg.supabase.co/auth/v1/oauth/token
+          scopes: {}
+    widgetToken:
+      type: http
+      scheme: bearer
+      description: WIDGET_TOKEN（環境変数）。社長1人分の数字だけ
+    cronSecret:
+      type: http
+      scheme: bearer
+      description: CRON_SECRET（Vercel Cron が付ける）
+    stripeSignature:
+      type: apiKey
+      in: header
+      name: stripe-signature
+      description: Stripe の Webhook 署名
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Uuid' }
+  responses:
+    Ok:
+      description: 成功
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Envelope' }
+    Created:
+      description: 作った
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Envelope' }
+    Error:
+      description: 失敗
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorBody' }
+    Unauthorized:
+      description: ログインしていない（code=UNAUTHORIZED）
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorBody' }
+    Forbidden:
+      description: 使えない（code=FORBIDDEN）
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorBody' }
+    NotFound:
+      description: 無い・他人のもの（code=NOT_FOUND）
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorBody' }
+    ValidationError:
+      description: 入力が違う（code=VALIDATION_ERROR）
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorBody' }
+  schemas:
+    Uuid: { type: string, format: uuid }
+    Date: { type: string, format: date, description: 日本時間の YYYY-MM-DD }
+    Month: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
+    Yen: { type: integer, minimum: 1, maximum: 9999999999, description: 日本円の整数 }
+    TxType: { type: string, enum: [income, expense] }
+    TxKind:
+      type: string
+      enum: [normal, refund, transfer, loan]
+      description: normal=ふつう / refund=返金（type は income だけ） / transfer=振替 / loan=借入・返済
+    TxSource:
+      type: string
+      enum: [manual, csv, auto, api, receipt]
+      description: api=利用者の AI が /api/mcp で追加 / auto=定期から / receipt=レシート
+    Meta:
+      type: object
+      properties:
+        total: { type: integer }
+        page: { type: integer }
+        per_page: { type: integer }
+    Envelope:
+      type: object
+      required: [data]
+      properties:
+        data: {}
+        meta: { $ref: '#/components/schemas/Meta' }
+    ErrorCode:
+      type: string
+      enum: [UNAUTHORIZED, FORBIDDEN, NOT_FOUND, VALIDATION_ERROR, CONFLICT, PAYLOAD_TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, RATE_LIMITED, AI_UNAVAILABLE, CANCELLED, BILLING_UNAVAILABLE, PAYMENT_FAILED, NOT_READY, INTERNAL_ERROR]
+    ErrorBody:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { $ref: '#/components/schemas/ErrorCode' }
+            message: { type: string, description: 日本語の説明（画面にそのまま出せる） }
+            details: { type: object, additionalProperties: true }
+    Transaction:
+      type: object
+      required: [id, account_id, amount, type, kind, transaction_date, source]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        user_id: { $ref: '#/components/schemas/Uuid' }
+        account_id: { $ref: '#/components/schemas/Uuid' }
+        category_id: { oneOf: [{ $ref: '#/components/schemas/Uuid' }, { type: 'null' }] }
+        fixed_cost_id: { oneOf: [{ $ref: '#/components/schemas/Uuid' }, { type: 'null' }] }
+        amount: { $ref: '#/components/schemas/Yen' }
+        type: { $ref: '#/components/schemas/TxType' }
+        kind: { $ref: '#/components/schemas/TxKind' }
+        transaction_date: { $ref: '#/components/schemas/Date' }
+        note: { type: [string, 'null'] }
+        source: { $ref: '#/components/schemas/TxSource' }
+        csv_import_id: { oneOf: [{ $ref: '#/components/schemas/Uuid' }, { type: 'null' }] }
+        deleted_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        category: { oneOf: [{ $ref: '#/components/schemas/Category' }, { type: 'null' }] }
+        account: { oneOf: [{ $ref: '#/components/schemas/Account' }, { type: 'null' }] }
+    CreateTransaction:
+      type: object
+      required: [account_id, amount, type, transaction_date]
+      properties:
+        account_id: { $ref: '#/components/schemas/Uuid' }
+        category_id: { $ref: '#/components/schemas/Uuid' }
+        amount: { $ref: '#/components/schemas/Yen' }
+        type: { $ref: '#/components/schemas/TxType' }
+        kind: { $ref: '#/components/schemas/TxKind' }
+        transaction_date: { $ref: '#/components/schemas/Date' }
+        note: { type: string }
+    UpdateTransaction:
+      type: object
+      properties:
+        account_id: { $ref: '#/components/schemas/Uuid' }
+        category_id: { $ref: '#/components/schemas/Uuid' }
+        amount: { $ref: '#/components/schemas/Yen' }
+        type: { $ref: '#/components/schemas/TxType' }
+        kind: { $ref: '#/components/schemas/TxKind' }
+        transaction_date: { $ref: '#/components/schemas/Date' }
+        note: { type: string }
+    Category:
+      type: object
+      description: 形は src/lib/api-helpers.ts の serializeCategory（段2で項目を書き起こす）
+      required: [id, name]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string }
+        type: { $ref: '#/components/schemas/TxType' }
+      additionalProperties: true
+    Account:
+      type: object
+      description: 形は src/lib/api-helpers.ts の serializeAccount（段2で項目を書き起こす）
+      required: [id, name]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string }
+      additionalProperties: true
+    ProtectedResourceMetadata:
+      type: object
+      required: [resource, authorization_servers]
+      properties:
+        resource: { type: string, format: uri, example: 'https://kakebo-omega.vercel.app/api/mcp' }
+        authorization_servers: { type: array, items: { type: string, format: uri } }
+        bearer_methods_supported: { type: array, items: { type: string } }
+        resource_name: { type: string }
+        resource_documentation: { type: string, format: uri }
