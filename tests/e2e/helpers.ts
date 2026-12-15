@@ -9,6 +9,7 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
 import { expect, type Page } from "@playwright/test";
 
 export function localSupabase() {
@@ -43,7 +44,25 @@ export async function createUser(label = "e2e", id?: string) {
     body: JSON.stringify({ email, password, email_confirm: true, ...(id ? { id } : {}) }),
   });
   if (!res.ok) throw new Error(`ユーザー作成に失敗: ${res.status}`);
-  return { email, password };
+  const created = (await res.json()) as { id: string };
+  return { email, password, id: created.id };
+}
+
+/**
+ * ローカルの DB に、プランの契約を1行入れる（K9 の Webhook の代わり。API キー・AI 接続は 150枚プランだけ: mywork#1863）。
+ * localSupabase が 127.0.0.1 以外を拒むので、本番には書けない
+ */
+export async function grantPlan(userId: string, plan: "intro" | "standard" | "large", status = "active") {
+  const pool = new Pool({ connectionString: localSupabase().dbUrl, max: 1 });
+  try {
+    await pool.query(
+      `INSERT INTO plan_contracts (user_id, plan, status) VALUES ($1, $2, $3)
+       ON CONFLICT (user_id) DO UPDATE SET plan = EXCLUDED.plan, status = EXCLUDED.status, updated_at = now()`,
+      [userId, plan, status]
+    );
+  } finally {
+    await pool.end();
+  }
 }
 
 export async function login(page: Page, u: { email: string; password: string }) {
