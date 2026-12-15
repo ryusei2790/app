@@ -15,6 +15,7 @@
  *   AK10 1分に60回を超えたら 429 と Retry-After
  *   AK11 呼ぶと last_used_at が入り、mcp_calls に api_key:<prefix>・道具名＝operationId で残る
  *   AK12 6つの GET が全部鍵で通る
+ *   AK13 仕様で外に出していない古い口（/api/v1/dashboard/summary）は鍵では 401
  */
 
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -34,6 +35,7 @@ import * as txOne from "@/app/api/v1/transactions/[id]/route";
 import * as categories from "@/app/api/v1/categories/route";
 import * as accounts from "@/app/api/v1/accounts/route";
 import * as summary from "@/app/api/v1/summary/route";
+import * as dashboardSummary from "@/app/api/v1/dashboard/summary/route";
 import * as fixedCosts from "@/app/api/v1/fixed-costs/route";
 
 const users: TestUser[] = [];
@@ -363,6 +365,12 @@ describe("AK6〜AK12 鍵で読む", () => {
     }
     const tools = await adminSql<{ tool: string }>("SELECT DISTINCT tool FROM mcp_calls WHERE user_id = $1 AND client_id LIKE 'api_key:%'", [A.id]);
     expect(tools.map((t) => t.tool)).toEqual(expect.arrayContaining(calls.map(([n]) => n)));
+  });
+
+  it("AK13 仕様で外に出していない古い口（/api/v1/dashboard/summary）は鍵では 401", async () => {
+    const { year, month } = thisMonth();
+    const res = await dashboardSummary.GET(withKey(`/api/v1/dashboard/summary?year=${year}&month=${month}`, keyA));
+    expect(res.status).toBe(401);
   });
 
   it("Cookie のログイン（画面の使い方）は、プランも回数も見ずに今までどおり通る", async () => {
