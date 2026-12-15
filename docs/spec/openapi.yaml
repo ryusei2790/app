@@ -1,16 +1,25 @@
-# 家計簿（ryusei2790/app）の REST API 仕様書（叩き台）
+# 家計簿（ryusei2790/app）の REST API 仕様書
 # 書き方の決まり: docs/2026-12-15_API・MCP仕様書の書き方.md
-# 2026-12-15 dev-13（mywork#1863 段1）。origin/main abd09ea の src/app/**/route.ts から書き起こした。
-# x-audience: screen=画面専用 / owner=社長だけ / system=決まった相手だけ / public=だれでも / external-candidate=外に出す候補（判断待ち）
+# 2026-12-15 dev-13 が叩き台（mywork#1863 段1）、段2（PR-B）で外に出す6つの GET を確定。
+# x-audience: external=API キーで外に出す（読むだけ・上のプラン）/ mcp=AI 接続（OAuth）の窓口 / screen=画面専用 / owner=社長だけ / system=決まった相手だけ / public=だれでも
+# 外に出す操作は src/lib/api-docs/openapi-public.json（npm run spec:public）にまとめ、/docs/api の説明ページがそれを描く
 openapi: 3.2.0
 info:
   title: カレンダー家計簿 API
-  version: 0.1.0-draft
-  summary: 個人向け家計簿の REST API（画面用＋外に出す候補）
+  version: 1.0.0
+  summary: 個人向け家計簿の REST API（読むだけの API キー＋画面用）
   description: |
     家計簿アプリ（Next.js 16・Vercel hnd1・Supabase 東京）の API。
-    今は画面（Cookie のログイン）から使う API がほとんどで、外の道具から使える口は MCP（/api/mcp、docs/spec/mcp-tools.md）だけ。
-    どこまで外に出すか・認証・料金は本人の判断待ち（mywork#1863）。
+    自分のスクリプトやショートカットから、自分の家計簿のデータを**読み取れます（読むだけ）**。
+
+    使い方（外に出す API）
+    - 認証は API キー。設定 → 「AI との接続」→ 「API キー」で発行し、`Authorization: Bearer kbk_…` を付けて呼びます
+    - 使えるのは 150枚プランの人だけです（本人の決定 12/15・mywork#1863）
+    - 1分に60回まで（AI 接続（MCP）と合わせた回数）。超えると 429 と `Retry-After: 60`
+    - 鍵は人に見せないでください。漏れたら設定の画面ですぐ失効できます
+    - 記録・編集・削除の API は外に出していません（画面で行います）
+
+    共通の決まり
 
     共通の決まり
     - 成功は `{ "data": ..., "meta": { "total": n } }`、失敗は `{ "error": { "code", "message", "details" } }`
@@ -22,6 +31,7 @@ servers:
   - url: http://localhost:3000
     description: ローカル（docker compose / npm run dev）
 tags:
+  - name: API キー
   - name: 取引
   - name: カテゴリ
   - name: 口座
@@ -39,12 +49,97 @@ tags:
 security:
   - cookieSession: []
 paths:
+  /api/v1/api-keys:
+    get:
+      tags: [API キー]
+      operationId: listApiKeys
+      summary: 自分の API キーの一覧（失効したものも）
+      description: ハッシュ・平文は返しません。meta.api_allowed は、いまのプランで鍵を発行できるか。
+      x-audience: screen
+      responses:
+        '200':
+          description: 鍵の一覧（新しい順）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/ApiKey' } }
+                  meta:
+                    type: object
+                    required: [total, api_allowed, max_active]
+                    properties:
+                      total: { type: integer }
+                      api_allowed: { type: boolean }
+                      max_active: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [API キー]
+      operationId: createApiKey
+      summary: API キーを発行する
+      description: 150枚プランの人と本人だけ（403）。有効な鍵は10本まで（409）。**平文の鍵はこの応答だけ**で、あとから見ることはできません。
+      x-audience: screen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 50, description: 画面で見分ける名前 }
+      responses:
+        '201':
+          description: 発行した鍵（Cache-Control は no-store）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    allOf:
+                      - $ref: '#/components/schemas/ApiKey'
+                      - type: object
+                        required: [key]
+                        properties:
+                          key: { type: string, description: 'kbk_ で始まる平文の鍵（この応答だけ）' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/api-keys/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    delete:
+      tags: [API キー]
+      operationId: revokeApiKey
+      summary: API キーを失効する
+      description: 行は消さず失効の日時を入れます。すでに失効した鍵は 200 でそのまま返します。他人の鍵は 404。
+      x-audience: screen
+      responses:
+        '200':
+          description: 失効した鍵
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/ApiKey' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /api/v1/transactions:
     get:
       tags: [取引]
       operationId: listTransactions
       summary: 月の取引の一覧
-      x-audience: external-candidate
+      description: 指定した年月の取引を日付の新しい順に返します（消した取引は含みません）。
+      x-audience: external
+      security: &readSecurity
+        - apiKey: []
+        - cookieSession: []
       parameters:
         - { name: year, in: query, required: true, schema: { type: integer, minimum: 2000 } }
         - { name: month, in: query, required: true, schema: { type: integer, minimum: 1, maximum: 12 } }
@@ -64,12 +159,14 @@ paths:
                   data: { type: array, items: { $ref: '#/components/schemas/Transaction' } }
                   meta: { $ref: '#/components/schemas/Meta' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
     post:
       tags: [取引]
       operationId: createTransaction
       summary: 取引を1件追加
-      x-audience: external-candidate
+      x-audience: screen
       requestBody:
         required: true
         content:
@@ -93,7 +190,9 @@ paths:
       tags: [取引]
       operationId: getTransaction
       summary: 取引を1件
-      x-audience: external-candidate
+      description: id で1件を返します。他人の取引・消した取引は 404 です。
+      x-audience: external
+      security: *readSecurity
       responses:
         '200':
           description: 取引
@@ -101,14 +200,17 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties: { data: { $ref: '#/components/schemas/Transaction' } }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
     put:
       tags: [取引]
       operationId: updateTransaction
       summary: 取引を直す（送った項目だけ）
-      x-audience: external-candidate
+      x-audience: screen
       requestBody:
         required: true
         content:
@@ -123,7 +225,7 @@ paths:
       tags: [取引]
       operationId: deleteTransaction
       summary: 取引を消す（論理削除）
-      x-audience: external-candidate
+      x-audience: screen
       responses:
         '200': { $ref: '#/components/responses/Ok' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -133,7 +235,11 @@ paths:
       tags: [カテゴリ]
       operationId: listCategories
       summary: カテゴリの一覧
-      x-audience: external-candidate
+      description: みんな共通のカテゴリと、自分で作ったカテゴリを返します。
+      x-audience: external
+      security: *readSecurity
+      parameters:
+        - { name: type, in: query, description: '絞り込み（income か expense）', schema: { $ref: '#/components/schemas/TxType' } }
       responses:
         '200':
           description: カテゴリ
@@ -141,9 +247,13 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { type: array, items: { $ref: '#/components/schemas/Category' } }
+                  meta: { $ref: '#/components/schemas/Meta' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
     post:
       tags: [カテゴリ]
       operationId: createCategory
@@ -179,7 +289,9 @@ paths:
       tags: [口座]
       operationId: listAccounts
       summary: 口座（財布・カードなど）の一覧
-      x-audience: external-candidate
+      description: 自分の口座を作った順に返します。
+      x-audience: external
+      security: *readSecurity
       responses:
         '200':
           description: 口座
@@ -187,9 +299,13 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
                   data: { type: array, items: { $ref: '#/components/schemas/Account' } }
+                  meta: { $ref: '#/components/schemas/Meta' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
     post:
       tags: [口座]
       operationId: createAccount
@@ -226,26 +342,24 @@ paths:
       operationId: getMonthlySummary
       summary: 月の集計（画面のダッシュボードと同じ数字）
       description: 支出＝購入−返金。振替・借入・返済は含めない。今月は今日まで（定義は /about/definitions と src/lib/aggregate）。
-      x-audience: external-candidate
+      x-audience: external
+      security: *readSecurity
       parameters:
         - { name: month, in: query, description: 'YYYY-MM。省略すると今月（year と month でも可）', schema: { $ref: '#/components/schemas/Month' } }
       responses:
         '200':
-          description: 集計（形は src/app/api/v1/summary/handler.ts の serializeSummary。段2で項目を書き起こす）
+          description: 集計（形は src/app/api/v1/summary/handler.ts の serializeSummary）
           content:
             application/json:
               schema:
                 type: object
+                required: [data]
                 properties:
-                  data:
-                    type: object
-                    properties:
-                      month: { $ref: '#/components/schemas/Month' }
-                      total_income: { type: integer }
-                      total_expense: { type: integer }
-                    additionalProperties: true
+                  data: { $ref: '#/components/schemas/MonthlySummary' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /api/v1/dashboard/summary:
     get:
       tags: [集計]
@@ -293,7 +407,9 @@ paths:
       tags: [定期]
       operationId: listFixedCosts
       summary: 定期の収入・支出（家賃・サブスク・給料）の一覧
-      x-audience: external-candidate
+      description: 次の支払日（next_date）の早い順。止めているもの・終わったものは最後です。meta に月あたりの合計（有効なものだけ）が入ります。
+      x-audience: external
+      security: *readSecurity
       responses:
         '200':
           description: 定期（形は src/lib/api-helpers.ts の serializeFixedCost）
@@ -301,9 +417,13 @@ paths:
             application/json:
               schema:
                 type: object
+                required: [data, meta]
                 properties:
-                  data: { type: array, items: { type: object, additionalProperties: true } }
+                  data: { type: array, items: { $ref: '#/components/schemas/FixedCost' } }
+                  meta: { $ref: '#/components/schemas/FixedCostMeta' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
     post:
       tags: [定期]
       operationId: createFixedCost
@@ -749,8 +869,8 @@ paths:
       tags: [MCP の案内]
       operationId: mcpEndpoint
       summary: MCP の窓口（Streamable HTTP・JSON-RPC 2.0）
-      description: 中身（道具）は docs/spec/mcp-tools.md。ここでは HTTP の入口と認証だけを書く。
-      x-audience: external-candidate
+      description: 中身（道具。読むだけの5つ）は docs/spec/mcp-tools.md。ここでは HTTP の入口と認証だけを書く。150枚プランの人と本人だけが使える。
+      x-audience: mcp
       security:
         - mcpOAuth: []
       requestBody:
@@ -773,7 +893,7 @@ paths:
       tags: [MCP の案内]
       operationId: mcpEndpointGet
       summary: 同じ処理に渡す（状態なしなので SSE の流れは開かない。SDK が 405 を返す）
-      x-audience: external-candidate
+      x-audience: mcp
       security:
         - mcpOAuth: []
       responses:
@@ -783,7 +903,7 @@ paths:
       tags: [MCP の案内]
       operationId: mcpEndpointDelete
       summary: セッションの終了（状態なしなので使わない。SDK が 405 を返す）
-      x-audience: external-candidate
+      x-audience: mcp
       security:
         - mcpOAuth: []
       responses:
@@ -791,6 +911,11 @@ paths:
         '401': { description: トークンが無い・駄目 }
 components:
   securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      bearerFormat: 'kbk_…'
+      description: 設定 → 「AI との接続」→ 「API キー」で発行した鍵（kbk_ で始まる47文字）。読むだけ。150枚プランの人と本人だけが使える。1分60回（AI 接続と合算）
     cookieSession:
       type: apiKey
       in: cookie
@@ -841,12 +966,26 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorBody' }
     Unauthorized:
-      description: ログインしていない（code=UNAUTHORIZED）
+      description: ログインしていない・API キーが正しくない／失効した（code=UNAUTHORIZED）
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorBody' }
     Forbidden:
-      description: 使えない（code=FORBIDDEN）
+      description: 使えない（code=FORBIDDEN）。API キーでは、プランが 150枚プランでない・解約した、などのとき
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorBody' }
+    Conflict:
+      description: 重なっている・上限（code=CONFLICT）
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorBody' }
+    RateLimited:
+      description: 1分60回を超えた（code=RATE_LIMITED）。Retry-After 秒あとにもう一度
+      headers:
+        Retry-After:
+          description: 待つ秒数（60）
+          schema: { type: integer }
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorBody' }
@@ -873,7 +1012,7 @@ components:
     TxSource:
       type: string
       enum: [manual, csv, auto, api, receipt]
-      description: api=利用者の AI が /api/mcp で追加 / auto=定期から / receipt=レシート
+      description: api=以前に AI 接続（/api/mcp）で追加したもの（いまの AI 接続は読むだけ） / auto=定期から / receipt=レシート
     Meta:
       type: object
       properties:
@@ -902,7 +1041,7 @@ components:
             details: { type: object, additionalProperties: true }
     Transaction:
       type: object
-      required: [id, account_id, amount, type, kind, transaction_date, source]
+      required: [id, user_id, account_id, category_id, fixed_cost_id, amount, type, kind, transaction_date, note, source, csv_import_id, deleted_at, created_at, updated_at, category, account]
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
         user_id: { $ref: '#/components/schemas/Uuid' }
@@ -919,8 +1058,8 @@ components:
         deleted_at: { type: [string, 'null'], format: date-time }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
-        category: { oneOf: [{ $ref: '#/components/schemas/Category' }, { type: 'null' }] }
-        account: { oneOf: [{ $ref: '#/components/schemas/Account' }, { type: 'null' }] }
+        category: { oneOf: [{ $ref: '#/components/schemas/TransactionCategory' }, { type: 'null' }] }
+        account: { oneOf: [{ $ref: '#/components/schemas/TransactionAccount' }, { type: 'null' }] }
     CreateTransaction:
       type: object
       required: [account_id, amount, type, transaction_date]
@@ -942,23 +1081,212 @@ components:
         kind: { $ref: '#/components/schemas/TxKind' }
         transaction_date: { $ref: '#/components/schemas/Date' }
         note: { type: string }
+    TransactionCategory:
+      type: object
+      description: 取引に付くカテゴリの要約
+      required: [id, name, color, icon]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string }
+        color: { type: [string, 'null'] }
+        icon: { type: [string, 'null'] }
+    TransactionAccount:
+      type: object
+      description: 取引に付く口座の要約
+      required: [id, name, type]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string }
+        type: { $ref: '#/components/schemas/AccountType' }
+    AccountType: { type: string, enum: [cash, credit_card, bank], description: 現金・クレジットカード・銀行口座 }
     Category:
       type: object
-      description: 形は src/lib/api-helpers.ts の serializeCategory（段2で項目を書き起こす）
-      required: [id, name]
+      required: [id, user_id, name, type, color, icon, is_default, created_at]
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
+        user_id: { oneOf: [{ $ref: '#/components/schemas/Uuid' }, { type: 'null' }], description: みんな共通のカテゴリは null }
         name: { type: string }
         type: { $ref: '#/components/schemas/TxType' }
-      additionalProperties: true
+        color: { type: [string, 'null'] }
+        icon: { type: [string, 'null'] }
+        is_default: { type: boolean }
+        created_at: { type: string, format: date-time }
     Account:
       type: object
-      description: 形は src/lib/api-helpers.ts の serializeAccount（段2で項目を書き起こす）
-      required: [id, name]
+      required: [id, user_id, name, type, currency, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        user_id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string }
+        type: { $ref: '#/components/schemas/AccountType' }
+        currency: { type: string, example: JPY }
+        created_at: { type: string, format: date-time }
+    FixedCost:
+      type: object
+      description: 定期の収入・支出1件
+      required: [id, user_id, account_id, category_id, name, amount, type, cycle, billing_day, billing_month, start_date, end_date, is_active, match_note, match_any_amount, currency, is_subscription, manage_url, cancel_url, next_renewal_date, payment_card, memo, created_at, category, account, amount_yen, next_date, matched_count]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        user_id: { $ref: '#/components/schemas/Uuid' }
+        account_id: { $ref: '#/components/schemas/Uuid' }
+        category_id: { oneOf: [{ $ref: '#/components/schemas/Uuid' }, { type: 'null' }] }
+        name: { type: string }
+        amount: { type: number, description: '定期の金額（currency の単位）' }
+        type: { $ref: '#/components/schemas/TxType' }
+        cycle: { type: string, enum: [weekly, biweekly, monthly, yearly], description: 毎週・隔週・毎月・毎年 }
+        billing_day: { type: [integer, 'null'] }
+        billing_month: { type: [integer, 'null'] }
+        start_date: { oneOf: [{ $ref: '#/components/schemas/Date' }, { type: 'null' }] }
+        end_date: { oneOf: [{ $ref: '#/components/schemas/Date' }, { type: 'null' }] }
+        is_active: { type: boolean }
+        match_note: { type: [string, 'null'] }
+        match_any_amount: { type: boolean }
+        currency: { type: string, example: JPY }
+        is_subscription: { type: boolean }
+        manage_url: { type: [string, 'null'] }
+        cancel_url: { type: [string, 'null'] }
+        next_renewal_date: { oneOf: [{ $ref: '#/components/schemas/Date' }, { type: 'null' }] }
+        payment_card: { type: [string, 'null'] }
+        memo: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+        category: { oneOf: [{ type: object, required: [id, name, color], properties: { id: { $ref: '#/components/schemas/Uuid' }, name: { type: string }, color: { type: [string, 'null'] } } }, { type: 'null' }] }
+        account: { oneOf: [{ $ref: '#/components/schemas/TransactionAccount' }, { type: 'null' }] }
+        amount_yen: { type: [number, 'null'], description: 'ドル建てはいまの為替で円にした目安。相場が取れなければ null' }
+        next_date: { oneOf: [{ $ref: '#/components/schemas/Date' }, { type: 'null' }], description: 次の支払日。止めている・終わったものは null }
+        matched_count: { type: integer, description: 条件に当てはまった手入力・CSV の取引の件数 }
+    FixedCostMeta:
+      type: object
+      required: [total, monthly_expense_total, monthly_income_total, usd_jpy]
+      properties:
+        total: { type: integer }
+        monthly_expense_total: { type: number, description: 月あたりの定期支出の合計（円。有効なものだけ。毎年は÷12、毎週は×52÷12） }
+        monthly_income_total: { type: number, description: 月あたりの定期収入の合計（円） }
+        usd_jpy: { type: [number, 'null'], description: ドル建ての換算に使った為替。ドル建てが無い・相場が取れないとき null }
+    MonthlySummary:
+      type: object
+      description: 月の集計（画面のダッシュボードと同じ数字。支出＝購入−返金、振替・借入・返済は含めない。今月は今日まで）
+      required: [definitions_version, month, today, period, expense, income, transfers, loans, scheduled, balance, fixed, by_category, frames, review, upcoming, forecast, total_income, total_expense]
+      properties:
+        definitions_version: { type: string }
+        month: { $ref: '#/components/schemas/Month' }
+        today: { $ref: '#/components/schemas/Date' }
+        period:
+          type: object
+          required: [start, end, status]
+          properties:
+            start: { $ref: '#/components/schemas/Date' }
+            end: { $ref: '#/components/schemas/Date', description: 今月なら今日、過去・先の月なら月末 }
+            status: { type: string, enum: [past, current, future] }
+        expense:
+          type: object
+          required: [total, purchases, refunds, purchase_count, refund_count, refund_heavy]
+          properties:
+            total: { type: number, description: 購入−返金 }
+            purchases: { type: number }
+            refunds: { type: number }
+            purchase_count: { type: integer }
+            refund_count: { type: integer }
+            refund_heavy: { type: boolean }
+        income:
+          type: object
+          required: [total, count]
+          properties:
+            total: { type: number }
+            count: { type: integer }
+        transfers:
+          type: object
+          required: [out, in, count]
+          properties:
+            out: { type: number }
+            in: { type: number }
+            count: { type: integer }
+        loans:
+          type: object
+          required: [repaid, borrowed, count]
+          properties:
+            repaid: { type: number }
+            borrowed: { type: number }
+            count: { type: integer }
+        scheduled:
+          type: object
+          description: 今日より後の日付の取引（予定）
+          required: [expense, income, count]
+          properties:
+            expense: { type: number }
+            income: { type: number }
+            count: { type: integer }
+            items: { type: array, items: { type: object } }
+        balance: { type: number, description: 収入−支出（今日まで） }
+        fixed:
+          type: object
+          required: [fixed_income, variable_income, fixed_expense, variable_expense]
+          properties:
+            fixed_income: { type: number }
+            variable_income: { type: number }
+            fixed_expense: { type: number }
+            variable_expense: { type: number }
+        by_category:
+          type: array
+          items:
+            type: object
+            required: [category_id, name, color, amount, purchases, refunds, count, ratio]
+            properties:
+              category_id: { type: string }
+              name: { type: string }
+              color: { type: [string, 'null'] }
+              amount: { type: number }
+              purchases: { type: number }
+              refunds: { type: number }
+              count: { type: integer }
+              ratio: { type: number, description: 支出の合計に対する割合（小数2桁） }
+        frames: { type: [object, 'null'], description: 予算の費目（本人だけの機能。ふつうは null） }
+        review:
+          type: object
+          description: 要確認の件数
+          required: [refund_candidates, unassigned, scheduled, duplicates]
+          properties:
+            refund_candidates: { type: integer }
+            unassigned: { type: integer, description: 未分類の件数 }
+            scheduled: { type: integer }
+            duplicates: { type: integer }
+        upcoming:
+          type: array
+          description: 定期のまだ来ていない回
+          items:
+            type: object
+            required: [fixed_cost_id, date, name, type, amount]
+            properties:
+              fixed_cost_id: { $ref: '#/components/schemas/Uuid' }
+              date: { $ref: '#/components/schemas/Date' }
+              name: { type: string }
+              type: { $ref: '#/components/schemas/TxType' }
+              amount: { type: number }
+        forecast:
+          type: object
+          description: 今月の見込み込みの数字（実績＋定期のまだ来ていない回）
+          required: [applies, income, expense, balance, forecast_income, forecast_expense, count]
+          properties:
+            applies: { type: boolean }
+            income: { type: number }
+            expense: { type: number }
+            balance: { type: number }
+            forecast_income: { type: number }
+            forecast_expense: { type: number }
+            count: { type: integer }
+        total_income: { type: number, description: income.total と同じ（古い型との互換） }
+        total_expense: { type: number, description: expense.total と同じ（古い型との互換） }
+    ApiKey:
+      type: object
+      description: API キー（ハッシュ・平文は含まない）
+      required: [id, name, prefix, scope, last_used_at, revoked_at, created_at]
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
         name: { type: string }
-      additionalProperties: true
+        prefix: { type: string, description: '鍵の kbk_ の後ろの先頭8文字（画面で見分ける用）' }
+        scope: { type: string, enum: [read], description: いまは read（読むだけ）だけ }
+        last_used_at: { type: [string, 'null'], format: date-time }
+        revoked_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
     ProtectedResourceMetadata:
       type: object
       required: [resource, authorization_servers]
