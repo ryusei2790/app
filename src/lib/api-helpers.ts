@@ -143,6 +143,24 @@ export function serializeCategory(c: any) {
   };
 }
 
+/**
+ * Prisma の ApiKey レコードを snake_case に変換する（mywork#1863）。
+ * key_hash は返さない（平文は発行の応答だけ。lib/api-key/key.ts）
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function serializeApiKey(k: any) {
+  const iso = (d: unknown) => (d instanceof Date ? d.toISOString() : d == null ? null : String(d));
+  return {
+    id: k.id as string,
+    name: k.name as string,
+    prefix: k.keyPrefix as string,
+    scope: k.scope as string,
+    last_used_at: iso(k.lastUsedAt),
+    revoked_at: iso(k.revokedAt),
+    created_at: iso(k.createdAt) as string,
+  };
+}
+
 /** Prisma の CsvImport レコードを snake_case に変換する */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function serializeCsvImport(imp: any) {

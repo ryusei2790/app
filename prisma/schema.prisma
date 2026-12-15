@@ -44,6 +44,7 @@ model Profile {
   closingReports   ClosingReport[]
   monthlyGoals     MonthlyGoal[]
   planContract     PlanContract?
+  apiKeys          ApiKey[]
 
   @@map("profiles")
 }
@@ -440,4 +441,25 @@ model PlanContract {
   profile Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("plan_contracts")
+}
+
+/// 外向き API の鍵（mywork#1863 段2、migration 20261215100000）。平文は持たず sha256 の16進（keyHash）だけ。
+/// 利用者は自分の行の閲覧・発行・失効（revokedAt）だけ。鍵から持ち主を引くのは lib/admin-db.ts（RLS の外）
+model ApiKey {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  name       String
+  keyHash    String    @unique @map("key_hash")
+  /// 画面で見分ける先頭8文字
+  keyPrefix  String    @map("key_prefix")
+  /// いまは "read" だけ（CHECK）
+  scope      String    @default("read")
+  lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  profile Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)], map: "api_keys_user_created_idx")
+  @@map("api_keys")
 }

@@ -13,7 +13,8 @@
 import type { NextRequest } from "next/server";
 import { withUserDb } from "@/lib/db";
 import { isOwner } from "@/lib/features";
-import { error, ok, requireAuth } from "@/lib/api-helpers";
+import { error, ok } from "@/lib/api-helpers";
+import { requireAuthOrApiKey } from "@/lib/api-key/auth";
 import { isValidYearMonth, todayJst } from "@/lib/date/jst";
 import { loadMonthlySummary, type MonthData } from "@/lib/aggregate/load";
 import type { MonthlySummary } from "@/lib/aggregate/monthly";
@@ -99,8 +100,9 @@ export function serializeSummary({ summary: s, upcoming, forecast: f }: MonthDat
 export type SummaryResponse = ReturnType<typeof serializeSummary>;
 
 export async function summaryGet(request: NextRequest) {
-  const { user, response } = await requireAuth();
+  const { caller, response } = await requireAuthOrApiKey(request, "getMonthlySummary");
   if (response) return response;
+  const user = caller.user;
 
   const today = todayJst();
   const month = parseMonthParam(request.nextUrl.searchParams, today);

@@ -12,6 +12,7 @@ import { checkRefs, normalizeCategoryId } from "@/lib/ownership";
 import { checkKindType, parseDateOnly, parseKind, parseYenAmount } from "@/lib/validation/transaction";
 import { dateOnlyToDb } from "@/lib/date/jst";
 import { ok, error, requireAuth, readJsonBody, serializeTransaction } from "@/lib/api-helpers";
+import { requireAuthOrApiKey } from "@/lib/api-key/auth";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -21,10 +22,11 @@ const INCLUDE = {
   account: { select: { id: true, name: true, type: true } },
 } as const;
 
-/** GET /api/v1/transactions/:id — 収支詳細 */
-export async function GET(_request: NextRequest, { params }: Params) {
-  const { user, response } = await requireAuth();
+/** GET /api/v1/transactions/:id — 収支詳細（外向き: API キーでも呼べる） */
+export async function GET(request: NextRequest, { params }: Params) {
+  const { caller, response } = await requireAuthOrApiKey(request, "getTransaction");
   if (response) return response;
+  const user = caller.user;
 
   const { id } = await params;
   if (!isUuid(id)) return NOT_FOUND();

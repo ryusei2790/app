@@ -104,7 +104,7 @@ describe("F2・F8 月の集計に固定と変動が出て、合計と一致す�
     await csvTx(user.id, account, "2026-08-27", 130000, "income", "仕送り（8月）");
     as(user);
     await createFc({ account_id: account, name: "仕送り", amount: 130000, type: "income", billing_day: 27, match_note: "仕送り", start_date: todayJst() });
-    const list = await readJson(await fcList.GET());
+    const list = await readJson(await fcList.GET(getRequest("/api/v1/fixed-costs")));
     expect(list.data[0]).toMatchObject({ name: "仕送り", match_note: "仕送り", match_any_amount: false, matched_count: 2 });
   });
 });
