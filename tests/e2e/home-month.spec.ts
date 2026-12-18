@@ -136,7 +136,7 @@ test("HM2 カレンダーの金額がマスに収まる・上の合計は3列", 
 
   // 上の合計: 3列が1行に並び、どれも切れていない
   const cells = ["income", "expense", "balance"].map((k) => page.getByTestId(`calendar-sum-${k}`));
-  // 上の合計は今日までの定義（今日より後の日付は入らない）。数字の中身はホームと同じ API なので、ここでは形だけ見る
+  // 上の合計は定期の見込み込みの定義（mywork#1898。この test は定期が無いので実績と同じ）。数字の中身はウィジェットと同じ関数なので、ここでは形だけ見る
   await expect(cells[0]).toHaveText(/^¥[\d,]+$/);
   await expect(cells[1]).toHaveText(/^¥[\d,]+$/);
   const ys = await Promise.all(cells.map(async (c) => (await c.boundingBox())!.y));

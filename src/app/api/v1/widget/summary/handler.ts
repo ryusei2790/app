@@ -16,6 +16,7 @@ import { withUserDb } from "@/lib/db";
 import { error } from "@/lib/api-helpers";
 import { todayJst } from "@/lib/date/jst";
 import { loadMonthlySummary } from "@/lib/aggregate/load";
+import { monthTotals } from "@/lib/aggregate/forecast";
 
 export function widgetAuthorized(authorization: string | null, env: NodeJS.ProcessEnv = process.env): boolean {
   const token = env.WIDGET_TOKEN;
@@ -32,14 +33,15 @@ export async function widgetSummaryGet(request: Request) {
   const today = todayJst();
   const month = today.slice(0, 7);
   const { summary: s, forecast: f } = await withUserDb(userId, (db) => loadMonthlySummary(db, userId, month, { today, owner: false }));
+  const t = monthTotals(f); // カレンダーの上の合計と同じ関数（mywork#1898）
   return Response.json(
     {
       data: {
         month,
         today,
-        income: f.income,
-        expense: f.expense,
-        balance: f.balance,
+        income: t.income,
+        expense: t.expense,
+        balance: t.balance,
         actual: { income: s.income.total, expense: s.expense.total, balance: s.balance },
         forecast: { income: f.forecastIncome, expense: f.forecastExpense, count: f.items.length },
       },

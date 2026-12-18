@@ -2,7 +2,9 @@
  * @file tests/e2e/forecast.spec.ts
  * @description app#43 今月の収支に定期の見込みを先に入れる。スマホ幅（375px）で
  * 定期の給料・家賃（どちらも月末）を登録 → ダッシュボードが「見込み込み」で給料・家賃を足した数字になる →
- * 「実績のみ」で今までの数字に戻る → 先月は切り替えが出ず今までどおり、まで。数字は作った値だけ。
+ * 「実績のみ」で今までの数字に戻る → 先月は切り替えが出ず今までどおり、まで。
+ * mywork#1898: カレンダーの上の収入・支出・残りもウィジェットと同じ見込み込み（「定期の見込み込み」と出る）で、
+ * 前月は実績だけで注記が出ないことも確かめる。数字は作った値だけ。
  */
 
 import { expect, test } from "@playwright/test";
@@ -59,8 +61,21 @@ test("W-43 定期の給料・家賃を月末の支払日前から今月の収支
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 
-  // 先月: 切り替えは出ず、見込みは足さない
+  // 先月（ダッシュボード）: 切り替えは出ず、見込みは足さない
   await page.getByRole("button", { name: "← 前月" }).click();
   await expect(page.getByTestId("income-total")).toHaveText("+¥0");
   await expect(page.getByTestId("forecast-toggle")).toHaveCount(0);
+
+  // カレンダーの上の合計も見込み込み（ダッシュボードの切り替えとは独立）。mywork#1898
+  await page.goto("/calendar");
+  await expect(page.getByTestId("calendar-sum-income")).toHaveText("¥200,000");
+  await expect(page.getByTestId("calendar-sum-expense")).toHaveText("¥90,000");
+  await expect(page.getByTestId("calendar-sum-balance")).toHaveText("+¥110,000");
+  await expect(page.getByTestId("calendar-sum-note")).toContainText("定期の見込み込み");
+  const calOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(calOverflow).toBeLessThanOrEqual(0);
+  // 前月のカレンダー: 実績だけで注記は出ない
+  await page.getByRole("button", { name: "← 前月" }).click();
+  await expect(page.getByTestId("calendar-sum-income")).toHaveText("¥0");
+  await expect(page.getByTestId("calendar-sum-note")).toHaveCount(0);
 });
