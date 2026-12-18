@@ -15,6 +15,8 @@
  *
  * 見込みを足すのは「今月」だけ。過去の月は月末まで実績、先の月は全部が予定なので、数字は今までどおり（applies=false）。
  * 定期が無い・今月の回が全部取引になった月も applies=false（画面は従来どおり）。
+ *
+ * ホームのウィジェットとカレンダーの上の合計は、どちらも monthTotals を通して同じ数字を出す（mywork#1898。計算を写さない）。
  */
 
 import type { MonthlySummary } from "./monthly";
@@ -69,4 +71,17 @@ export function forecastMonth(input: { summary: MonthlySummary; upcoming: Upcomi
     forecastExpense,
     items,
   };
+}
+
+/** 上に出す月の3つの数字（ウィジェット・カレンダーの上で共有。mywork#1898）。見込みが無い月は実績と同じ */
+export interface MonthTotals {
+  income: number;
+  expense: number;
+  balance: number;
+  withForecast: boolean;
+}
+
+/** 見込み込みの3つの数字を取り出す。画面ごとに足し算せず、必ずここを通す */
+export function monthTotals(f: { applies: boolean; income: number; expense: number; balance: number }): MonthTotals {
+  return { income: f.income, expense: f.expense, balance: f.balance, withForecast: f.applies };
 }
