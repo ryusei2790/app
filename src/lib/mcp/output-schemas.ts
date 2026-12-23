@@ -111,3 +111,23 @@ export const listRecentOutput = z.object({
   returned: z.number(),
   total: z.number().describe("条件に合う取引の全件数"),
 });
+
+/** add_expense: 記録した1件（mywork#1962 で書く道具を戻したときに足した） */
+export const addExpenseOutput = z.object({
+  id: z.string().describe("記録した取引の id（undo_last_added に渡せる）"),
+  date: z.string().describe("YYYY-MM-DD（日本時間）"),
+  amount: yen,
+  category: z.string().describe("入ったカテゴリ名。指定が無ければ「未分類」"),
+  account: z.string().describe("入った口座名"),
+  note: z.string().nullable(),
+  scheduled: z.boolean().describe("未来の日付なら true（その日までは予定として扱う）"),
+});
+
+/** undo_last_added: 取り消した1件 */
+export const undoLastAddedOutput = z.object({
+  id: z.string(),
+  date: z.string().describe("YYYY-MM-DD（日本時間）"),
+  amount: yen,
+  category: z.string(),
+  note: z.string().nullable(),
+});

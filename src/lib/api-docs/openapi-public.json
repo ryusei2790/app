@@ -567,7 +567,7 @@
           "api",
           "receipt"
         ],
-        "description": "api=以前に AI 接続（/api/mcp）で追加したもの（いまの AI 接続は読むだけ） / auto=定期から / receipt=レシート"
+        "description": "api=AI 接続（/api/mcp）で追加したもの / auto=定期から / receipt=レシート"
       },
       "Meta": {
         "type": "object",

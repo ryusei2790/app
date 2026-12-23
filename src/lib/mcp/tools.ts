@@ -2,10 +2,10 @@
  * @file lib/mcp/tools.ts
  * @description AI エージェントに見せる道具の中身（mywork#882、設計書 4節）。MCP の決まりごとから切り離した普通の関数。
  *
- * 道具は読む5つだけ（12/15 本人決定 ⑤A「読むだけ」、mywork#1863）:
+ * 道具は7つ（本人決定 Q2=A: 書くのは「支出の追加」と「AI が直前に足した1件の取り消し」だけ）:
+ *   書く: addExpense（支出を1件）・undoLastAdded（AI が直前に足した1件を消す）
  *   読む: monthlySummary・categorySummary・listFixedCosts・listCategories・listRecent
- *   書く関数（addExpense・undoLastAdded）は残してあるが、lib/mcp/server.ts で登録していないので AI からは呼べない
- *   （もとは 10/28 の本人決定 Q2=A「支出の追加と直前の取り消しだけ」。書く道具を戻すときは server.ts の登録を revert する）
+ *   （12/15 の ⑤A「読むだけ」で書く2つを外し、12/24 の本人の言葉「記入もして欲しいな」で戻した。mywork#1863・#1962）
  * 編集・削除・取り込み・全削除・予算台帳（社長だけの機能）は出さない。間違いは画面で直してもらう。
  *
  * どれも withUserDb（RLS が効く）の中の db と、トークンで確かめた userId だけで動く。

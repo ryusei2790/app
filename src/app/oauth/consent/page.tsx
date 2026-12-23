@@ -17,9 +17,13 @@ import { isAuthorizationId } from "./authorization-id";
 
 export const dynamic = "force-dynamic";
 
-const CAN_DO = ["家計簿の取引・カテゴリ・定期の収入と支出・月の集計を読む（読むだけです）"];
+const CAN_DO = [
+  "家計簿の取引・カテゴリ・定期の収入と支出・月の集計を読む",
+  "支出を1件ずつ記録する",
+  "AI が直前に記録した1件を取り消す（24時間以内）",
+];
 // 「できないこと」は DB の制限ポリシーと /api/mcp の道具の範囲で実際に止めているものだけを書く（mywork#882）
-const CANNOT_DO = ["取引の記録・編集・削除、CSV の取り込み、全削除", "定期の変更", "予算台帳など本人だけの機能"];
+const CANNOT_DO = ["取引の編集・削除、CSV の取り込み、全削除", "収入の記録・定期の変更", "予算台帳など本人だけの機能"];
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
