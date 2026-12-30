@@ -98,12 +98,18 @@ describe("B3 申し込みの引数", () => {
     expect(p.success_url).toBe("https://kakebo.example/settings?billing=success#plan");
     expect(p.cancel_url).toBe("https://kakebo.example/settings?billing=canceled#plan");
   });
-  it("申し込み画面の文に「最初の3か月は月300円」「4か月目から自動で月500円」「いつでも解約」が入る", () => {
-    const msg = checkoutParams({ ...base, choice: "intro" }).custom_text?.submit?.message ?? "";
+  it("申し込み画面（Stripe）のボタンの上下に、自動で移ること・移る日・解約・1年の目安が入る", () => {
+    const now = new Date("2026-12-13T03:00:00Z");
+    const ct = checkoutParams({ ...base, choice: "intro", now }).custom_text;
+    const msg = (ct?.submit as { message: string }).message;
     expect(msg).toMatch(/最初の3か月は月300円/);
-    expect(msg).toMatch(/4か月目からは、何もしなければ自動で月500円/);
-    expect(msg).toMatch(/解約は.*いつでも/);
+    expect(msg).toContain("4か月目から自動で月500円（税込）");
+    expect(msg).toContain("2027年3月13日");
+    expect(msg).toContain("日割りの返金はありません");
+    expect(msg).not.toContain("いつでも");
     expect(msg.length).toBeLessThanOrEqual(1200);
+    expect((ct?.after_submit as { message: string }).message).toContain("5,400円");
+    expect((ct?.after_submit as { message: string }).message).toContain("目安");
   });
   it("150枚プラン: クーポンなし・1,200円の価格。前に申し込んだ人は同じ Stripe の客を使う", () => {
     const p = checkoutParams({ ...base, choice: "large", customerId: "cus_9" });
@@ -111,7 +117,9 @@ describe("B3 申し込みの引数", () => {
     expect(p.discounts).toBeUndefined();
     expect(p.customer).toBe("cus_9");
     expect(p.customer_email).toBeUndefined();
-    expect(checkoutNotice("large")).toMatch(/月1,200円（税込・レシート月150枚）/);
+    expect(checkoutNotice("large")).toBe("月1,200円（税込）。レシートの写真の読み取りは月150枚まで。解約するまで毎月自動で更新されます。");
+    expect(checkoutNotice("standard")).toBe("月500円（税込）。レシートの写真の読み取りは月60枚まで。解約するまで毎月自動で更新されます。");
+    expect(checkoutNotice("intro")).toMatch(/最初の3か月は月10枚まで、4か月目からは月60枚まで/);
   });
   it("60枚プラン（2回目の申し込み）: クーポンなし", () => {
     expect(checkoutParams({ ...base, choice: "standard" }).discounts).toBeUndefined();

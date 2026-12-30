@@ -4,13 +4,15 @@
  *   中身は GET /api/v1/billing（lib/billing/billing-service.ts の BillingView）。
  *   申し込みの料金の説明（最初の3か月は月300円 → 4か月目から自動で月500円）は、押す前のこの画面と
  *   Stripe の決済画面の両方に出す（本人の決定 K10 ②「申し込み画面に明記」。最終確認画面の決まりの本体は K11）。
+ *   (d) #1835・K11: 申し込むボタンは先に「申し込みの内容の確認」の段（confirmRows）を開き、そこで決済の画面へ進む（特商法 12条の6）。
  *   プランが変わるのは Webhook（申し込み）か、上げる API の返り値だけ。決済から戻った直後は数秒待って読み直す。
  */
 
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiErrorMessage } from "@/lib/errors/api-error";
+import { DATE_NOTE, PRICE_HEADLINE, confirmRows } from "@/lib/billing/confirm-copy";
 
 interface PlanInfo { id: string; label: string; priceYen: number; receiptMonth: number }
 interface BillingView {
@@ -30,9 +32,9 @@ const dateJa = (iso: string) => new Date(iso).toLocaleDateString("ja-JP", { time
 
 /** 申し込みの選択肢の見出し（はじめの3か月は値段が2段なので分けて書く） */
 function choiceTitle(id: string, label: string) {
-  if (id === "intro") return `${label}：月300円（レシート月10枚）→ 4か月目から月500円`;
-  if (id === "standard") return `${label}：月500円（レシート月60枚）`;
-  if (id === "large") return `${label}：月1,200円（レシート月150枚）`;
+  if (id === "intro") return `${label}：${PRICE_HEADLINE}`;
+  if (id === "standard") return `${label}：月500円（税込・レシート月60枚）`;
+  if (id === "large") return `${label}：月1,200円（税込・レシート月150枚）`;
   return label;
 }
 
@@ -41,6 +43,14 @@ export function PlanPanel() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** 申し込みの内容を確認中のプラン（null なら選択肢の一覧） */
+  const [confirming, setConfirming] = useState<"intro" | "standard" | "large" | null>(null);
+  const confirmRef = useRef<HTMLElement | null>(null);
+
+  // 確認の段を出したら、その段の頭までスクロールする
+  useEffect(() => {
+    if (confirming) confirmRef.current?.scrollIntoView?.({ block: "start" });
+  }, [confirming]);
 
   const load = useCallback(async () => {
     try {
@@ -116,8 +126,43 @@ export function PlanPanel() {
 
       {!view.enabled && view.kind !== "owner" && <p className="text-xs text-gray-500">プランの申し込みは準備中です。</p>}
 
-      {/* 申し込み（契約が無い人） */}
-      {view.choices.length > 0 && (
+      {/* 申し込み（契約が無い人）: 先に確認の段、そのあと決済の画面へ */}
+      {view.choices.length > 0 && confirming && (
+        <section ref={confirmRef} data-testid="confirm-panel" className="space-y-3 rounded-xl border border-gray-300 bg-white p-4">
+          <h3 className="text-base font-bold">申し込みの内容の確認</h3>
+          <p className="text-xs leading-relaxed text-gray-600">次の画面（Stripe の決済の画面）でカードを入れて申し込みを確定します。同じ内容を決済の画面のボタンの近くにも出します。</p>
+          <dl className="space-y-2">
+            {confirmRows(confirming, new Date()).map((r) => (
+              <div
+                key={r.key}
+                data-testid={"confirm-" + r.key}
+                className={r.key === "switch" || r.key === "year" ? "rounded-lg border border-gray-400 p-2 font-semibold" : "p-2"}
+              >
+                <dt className="text-xs text-gray-500">{r.label}</dt>
+                <dd className="leading-relaxed">{r.text}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-xs text-gray-500">{DATE_NOTE}</p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => go("/api/v1/billing/checkout", { plan: confirming })}
+            className="min-h-11 w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          >
+            カードを登録して申し込む（決済の画面へ）
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setConfirming(null)}
+            className="min-h-11 w-full rounded-lg border border-gray-400 px-4 py-2 text-sm font-semibold text-gray-700 disabled:opacity-50"
+          >
+            選び直す
+          </button>
+        </section>
+      )}
+      {view.choices.length > 0 && !confirming && (
         <section className="space-y-3">
           <h3 className="text-sm font-semibold">プランを申し込む</h3>
           {view.choices.map((c) => (
@@ -127,10 +172,10 @@ export function PlanPanel() {
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => go("/api/v1/billing/checkout", { plan: c.id })}
-                className="w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                onClick={() => setConfirming(c.id as "intro" | "standard" | "large")}
+                className="min-h-11 w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
               >
-                {c.label}を申し込む（カードを登録）
+                {c.label}の申し込み内容を確かめる
               </button>
             </div>
           ))}
@@ -165,7 +210,7 @@ export function PlanPanel() {
           <button type="button" disabled={busy} onClick={() => go("/api/v1/billing/portal")} className="text-sm text-blue-600 underline disabled:opacity-50">
             お支払いの管理（カードの変更・解約・請求書）
           </button>
-          <p className="text-xs text-gray-500">解約はいつでもできます。支払い済みの期間の終わりまで使えます。</p>
+          <p className="text-xs text-gray-500">解約すると次の更新日からのお支払いが止まり、支払い済みの期間の終わりまで使えます。日割りの返金はありません。</p>
         </section>
       )}
     </div>
