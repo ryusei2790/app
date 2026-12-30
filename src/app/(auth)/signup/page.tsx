@@ -3,6 +3,7 @@
  * @description サインアップ（新規登録）ページ。
  * 登録後は確認メールを送信し、メール確認後にログイン可能になる。
  * ?next=（AI 接続の同意画面から来たとき。mywork#882）があれば、確認後・登録後にそこへ戻す（中のパスだけ: lib/safe-next.ts）。
+ * 来た広告（UTM）と訪問者の番号は、登録のとき user_metadata に残す（lib/lp/signup-attribution.ts。mywork#1729 K11）。
  * エラーと入れる前の確かめは日本語（lib/auth/error-message.ts。mywork#1680 ⑨ KUP12・KU12）。
  */
 
@@ -13,6 +14,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { safeNextPath } from "@/lib/safe-next";
+import { fetchSignupAttribution } from "@/lib/lp/signup-attribution";
 import { authErrorMessage, checkAuthInput, SIGNUP_MIN_PASSWORD } from "@/lib/auth/error-message";
 
 export default function SignupPage() {
@@ -41,10 +43,13 @@ export default function SignupPage() {
     setLoading(true);
 
     // Supabase のクライアントは押したときに作る（描画時に作ると、公開キーの無い環境で事前レンダリングが落ちる）
+    const attribution = await fetchSignupAttribution();
     const { data, error } = await createClient().auth.signUp({
       email,
       password,
       options: {
+        // 中身が空なら data は付けない（user_metadata を増やさない）
+        ...(Object.keys(attribution).length > 0 ? { data: attribution } : {}),
         emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath())}`,
       },
     });
