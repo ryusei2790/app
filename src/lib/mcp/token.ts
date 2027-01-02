@@ -17,6 +17,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { isUuid } from "@/lib/db";
+import { decodeJwtPayload } from "@/lib/supabase/jwt";
 import { expectedIssuer } from "./metadata";
 
 /** 確かめ終わった利用者（DB には userId だけを使う） */
@@ -32,19 +33,6 @@ export function readBearer(header: string | null): string | null {
   if (!header) return null;
   const m = /^Bearer\s+([A-Za-z0-9._~+/=-]+)$/i.exec(header.trim());
   return m ? m[1] : null;
-}
-
-/** JWT の本体（署名は見ない）。base64url を読めなければ null */
-export function decodeJwtPayload(token: string): Record<string, unknown> | null {
-  const parts = token.split(".");
-  if (parts.length !== 3) return null;
-  try {
-    const json = Buffer.from(parts[1], "base64url").toString("utf8");
-    const payload = JSON.parse(json);
-    return payload && typeof payload === "object" && !Array.isArray(payload) ? payload : null;
-  } catch {
-    return null;
-  }
 }
 
 export type Prefilter =

@@ -12,6 +12,7 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getSessionUser } from "@/lib/supabase/session-user";
 import { isAuthorizationId } from "./authorization-id";
 
 async function decide(formData: FormData, decision: "approve" | "deny") {
@@ -19,7 +20,7 @@ async function decide(formData: FormData, decision: "approve" | "deny") {
   if (!isAuthorizationId(id)) redirect("/oauth/consent?error=invalid");
 
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getSessionUser(supabase);
   if (!user) redirect(`/login?next=${encodeURIComponent(`/oauth/consent?authorization_id=${id}`)}`);
 
   const { data, error } =
