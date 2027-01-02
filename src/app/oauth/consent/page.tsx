@@ -12,6 +12,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getSessionUser } from "@/lib/supabase/session-user";
 import { approveAction, denyAction } from "./actions";
 import { isAuthorizationId } from "./authorization-id";
 
@@ -64,7 +65,7 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
 
   // 1. ログインの確認
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getSessionUser(supabase);
   if (!user) redirect(`/login?next=${encodeURIComponent(`/oauth/consent?authorization_id=${id}`)}`);
 
   // 2. 申請の中身

@@ -14,6 +14,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { safeNextPath } from "@/lib/safe-next";
 import { readSupabaseEnv } from "@/lib/supabase/env";
+import { getSessionUser } from "@/lib/supabase/session-user";
 
 /**
  * ログインが要る画面か（未ログインなら /login へ回す）。
@@ -79,9 +80,7 @@ export async function proxy(request: NextRequest) {
   );
 
   // セッションを取得（これにより Cookie が更新される）
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getSessionUser(supabase);
 
   // 未認証ユーザーが保護ルートにアクセスした場合はログインへ
   const isProtectedRoute = isProtectedPath(request.nextUrl.pathname);

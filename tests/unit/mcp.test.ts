@@ -10,7 +10,8 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { decodeJwtPayload, prefilterToken, readBearer } from "@/lib/mcp/token";
+import { prefilterToken, readBearer } from "@/lib/mcp/token";
+import { decodeJwtPayload } from "@/lib/supabase/jwt";
 import { expectedIssuer, protectedResourceMetadata, requestOrigin, resourceMetadataUrl, wwwAuthenticate } from "@/lib/mcp/metadata";
 import { addMonths, matchByName, normalizeName, parseMonth } from "@/lib/mcp/tools";
 import { safeNextPath } from "@/lib/safe-next";
